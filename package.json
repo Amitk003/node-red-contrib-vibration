@@ -28,7 +28,7 @@
   },
   "homepage": "https://github.com/HanJaemin-kr/node-red-contrib-vibration#readme",
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "files": [
     "lib",
