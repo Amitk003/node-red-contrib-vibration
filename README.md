@@ -26,7 +26,7 @@ cd ~/.node-red
 npm install node-red-contrib-vibration
 ```
 
-Requires Node-RED 3.0 or later and Node.js 18 or later. No native dependencies.
+Requires Node-RED 3.0 or later and Node.js 24 or later. No native dependencies.
 
 ## Nodes
 
