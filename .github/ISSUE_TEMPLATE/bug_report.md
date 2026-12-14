@@ -6,6 +6,10 @@ labels: bug
 assignees: ""
 ---
 
+### node-red-contrib-vibration version
+
+### Which node? (vibration-features / vibration-fft / vibration-zone)
+
 ### Node-RED version
 
 ### Node.js version
