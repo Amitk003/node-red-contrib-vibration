@@ -8,6 +8,12 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    ignore:
+      # Dev tooling majors that drop Node 18 (README still supports Node 18). Revisit when Node 18 support is dropped.
+      - dependency-name: mocha
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node-red
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
