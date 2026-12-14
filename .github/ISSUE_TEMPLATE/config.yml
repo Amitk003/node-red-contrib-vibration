@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/HanJaemin-kr/node-red-contrib-vibration/discussions
+    about: Ask usage questions or share a flow here instead of opening an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/HanJaemin-kr/node-red-contrib-vibration/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
