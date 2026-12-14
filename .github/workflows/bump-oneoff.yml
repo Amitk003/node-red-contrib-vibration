@@ -1,0 +1,23 @@
+name: bump-oneoff
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm version 0.2.0 --no-git-tag-version
+          sed -i 's/^## \[Unreleased\]$/## [Unreleased]\n\n## [0.2.0] - 2026-12-14/' CHANGELOG.md
+          npm ci
+          npm test
+          npm pack --dry-run
+          git add -A
+          git commit -m "Release 0.2.0"
+          git push origin HEAD:main
