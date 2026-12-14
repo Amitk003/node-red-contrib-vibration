@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Changed
 
 - Require Node.js 24 or later (CI now runs on Node 24 only). Node 18 is end-of-life and current Node-RED 5 and mocha 12 tooling no longer supports it.
