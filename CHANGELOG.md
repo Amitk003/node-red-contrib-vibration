@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Require Node.js 24 or later (CI now runs on Node 24 only). Node 18 is end-of-life and current Node-RED 5 and mocha 12 tooling no longer supports it.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
