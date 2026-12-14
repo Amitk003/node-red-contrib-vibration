@@ -1,3 +1,6 @@
+[![npm version](https://img.shields.io/npm/v/node-red-contrib-vibration.svg)](https://www.npmjs.com/package/node-red-contrib-vibration)
+[![CI](https://github.com/HanJaemin-kr/node-red-contrib-vibration/actions/workflows/test.yml/badge.svg)](https://github.com/HanJaemin-kr/node-red-contrib-vibration/actions/workflows/test.yml)
+
 # node-red-contrib-vibration
 
 Node-RED nodes for machine vibration analysis: time-domain features, FFT spectrum and
