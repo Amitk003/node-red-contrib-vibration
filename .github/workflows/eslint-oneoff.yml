@@ -16,26 +16,26 @@ jobs:
           npm install --save-dev eslint @eslint/js globals
           npm pkg set scripts.lint="eslint ."
           cat > eslint.config.js <<'EOF'
-const js = require('@eslint/js');
-const globals = require('globals');
+          const js = require('@eslint/js');
+          const globals = require('globals');
 
-module.exports = [
-  { ignores: ['node_modules/**', 'examples/**'] },
-  js.configs.recommended,
-  {
-    files: ['**/*.js'],
-    languageOptions: {
-      ecmaVersion: 2023,
-      sourceType: 'commonjs',
-      globals: { ...globals.node },
-    },
-  },
-  {
-    files: ['test/**/*.js'],
-    languageOptions: { globals: { ...globals.mocha } },
-  },
-];
-EOF
+          module.exports = [
+            { ignores: ['node_modules/**', 'examples/**'] },
+            js.configs.recommended,
+            {
+              files: ['**/*.js'],
+              languageOptions: {
+                ecmaVersion: 2023,
+                sourceType: 'commonjs',
+                globals: { ...globals.node },
+              },
+            },
+            {
+              files: ['test/**/*.js'],
+              languageOptions: { globals: { ...globals.mocha } },
+            },
+          ];
+          EOF
           git checkout -b chore/eslint
           if npx eslint . > /tmp/lint.txt 2>&1; then
             npm test
