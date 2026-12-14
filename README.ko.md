@@ -26,7 +26,7 @@ cd ~/.node-red
 npm install node-red-contrib-vibration
 ```
 
-Node-RED 3.0 이상, Node.js 18 이상이 필요합니다. 네이티브 의존성은 없습니다.
+Node-RED 3.0 이상, Node.js 24 이상이 필요합니다. 네이티브 의존성은 없습니다.
 
 ## 노드
 
