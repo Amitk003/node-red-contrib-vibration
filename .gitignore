@@ -1,0 +1,5 @@
+node_modules/
+*.log
+.node-red/
+coverage/
+*.tgz

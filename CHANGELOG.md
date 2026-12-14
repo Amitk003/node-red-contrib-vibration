@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - Unreleased
+
+### Added
+
+- `vibration-features` node: time-domain features and velocity RMS from acceleration.
+- `vibration-fft` node: windowed amplitude spectrum and peak detection.
+- `vibration-zone` node: A–D zone classification with ISO 20816-3:2022, ISO 20816-3 Edition 2
+  (no values bundled), ISO 10816-3:2009 and ISO 10816-1:1995 presets, custom boundaries,
+  per-message overrides and change-only output per topic.
+- Example flow simulating a pump accelerometer.

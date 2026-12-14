@@ -1,0 +1,99 @@
+<script type="text/javascript">
+    RED.nodes.registerType('vibration-features', {
+        category: 'vibration',
+        color: '#9FC5B4',
+        defaults: {
+            name: { value: '' },
+            property: { value: 'payload', required: true },
+            output: { value: 'payload', required: true },
+            removeDc: { value: true },
+            velocity: { value: false },
+            sampleRate: { value: '', validate: function (v) { return !this.velocity || v === '' || (Number(v) > 0); } },
+            accelUnit: { value: 'g' },
+            fmin: { value: 10, validate: RED.validators.number(true) },
+            fmax: { value: 1000, validate: RED.validators.number(true) },
+            decimals: { value: '', validate: function (v) { return v === '' || (Number.isInteger(Number(v)) && Number(v) >= 0); } }
+        },
+        inputs: 1,
+        outputs: 1,
+        icon: 'font-awesome/fa-line-chart',
+        label: function () { return this.name || 'vibration features'; },
+        paletteLabel: 'features',
+        oneditprepare: function () {
+            $('#node-input-property').typedInput({ types: ['msg'] });
+            $('#node-input-output').typedInput({ types: ['msg'] });
+            function toggle() { $('.vibration-velocity-row').toggle($('#node-input-velocity').is(':checked')); }
+            $('#node-input-velocity').on('change', toggle);
+            toggle();
+        }
+    });
+</script>
+
+<script type="text/html" data-template-name="vibration-features">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name">
+    </div>
+    <div class="form-row">
+        <label for="node-input-property"><i class="fa fa-sign-in"></i> Input</label>
+        <input type="text" id="node-input-property">
+    </div>
+    <div class="form-row">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Output</label>
+        <input type="text" id="node-input-output">
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-removeDc" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-removeDc" style="width:auto;">Remove DC offset before computing</label>
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-velocity" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-velocity" style="width:auto;">Input is acceleration: also compute velocity RMS (mm/s)</label>
+    </div>
+    <div class="form-row vibration-velocity-row">
+        <label for="node-input-sampleRate"><i class="fa fa-clock-o"></i> Sample rate</label>
+        <input type="text" id="node-input-sampleRate" placeholder="Hz (or msg.sampleRate)" style="width:180px;"> Hz
+    </div>
+    <div class="form-row vibration-velocity-row">
+        <label for="node-input-accelUnit">Accel unit</label>
+        <select id="node-input-accelUnit" style="width:180px;">
+            <option value="g">g</option>
+            <option value="m/s2">m/s²</option>
+        </select>
+    </div>
+    <div class="form-row vibration-velocity-row">
+        <label for="node-input-fmin">Band</label>
+        <input type="text" id="node-input-fmin" style="width:70px;"> –
+        <input type="text" id="node-input-fmax" style="width:70px;"> Hz
+    </div>
+    <div class="form-row">
+        <label for="node-input-decimals">Decimals</label>
+        <input type="text" id="node-input-decimals" placeholder="no rounding" style="width:120px;">
+    </div>
+</script>
+
+<script type="text/html" data-help-name="vibration-features">
+    <p>Computes time-domain features of a vibration waveform.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">number[] | TypedArray</span></dt>
+        <dd>The waveform samples (the input property is configurable).</dd>
+        <dt class="optional">sampleRate <span class="property-type">number</span></dt>
+        <dd>Sampling rate in Hz. Overrides the node setting. Only needed for velocity RMS.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd><code>count, mean, rms, peak, peakToPeak, stdDev, crestFactor, shapeFactor,
+            impulseFactor, skewness, kurtosis</code>, and <code>velocityRms</code> (mm/s) and
+            <code>velocityBand</code> when velocity is enabled.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p><code>kurtosis</code> is the non-excess kurtosis: Gaussian noise gives about 3, a pure sine 1.5.
+       Rising kurtosis and crest factor are early signs of impacting, such as rolling-bearing defects.</p>
+    <p>Velocity RMS is computed by integrating the acceleration spectrum within the band
+       (default 10–1000 Hz), the quantity most severity charts use. Check that the sample rate
+       is more than twice the upper band edge.</p>
+</script>

@@ -1,0 +1,179 @@
+<script type="text/javascript">
+    (function () {
+        function boundaryValidator(v) {
+            const custom = this.preset === 'custom' || this.custom === true;
+            return !custom || (v !== '' && Number(v) >= 0);
+        }
+
+        RED.nodes.registerType('vibration-zone', {
+            category: 'vibration',
+            color: '#9FC5B4',
+            defaults: {
+                name: { value: '' },
+                property: { value: 'payload', required: true },
+                output: { value: 'zone', required: true },
+                preset: { value: 'iso20816-3-2022' },
+                machineClass: { value: 'group2-rigid' },
+                custom: { value: false },
+                unit: { value: 'mm/s' },
+                ab: { value: '', validate: boundaryValidator },
+                bc: { value: '', validate: boundaryValidator },
+                cd: { value: '', validate: boundaryValidator },
+                onlyOnChange: { value: false }
+            },
+            inputs: 1,
+            outputs: 1,
+            icon: 'font-awesome/fa-tachometer',
+            label: function () { return this.name || 'vibration zone'; },
+            paletteLabel: 'zone',
+            oneditprepare: function () {
+                const node = this;
+                $('#node-input-property').typedInput({ types: ['msg'] });
+                $('#node-input-output').typedInput({ types: ['msg'] });
+
+                let presets = [];
+                const $preset = $('#node-input-preset');
+                const $cls = $('#node-input-machineClass');
+                const $note = $('#vibration-zone-note');
+
+                function current() { return presets.find(p => p.id === $preset.val()); }
+                function selectedClass() {
+                    const p = current();
+                    return p ? p.classes.find(c => c.id === $cls.val()) : null;
+                }
+
+                function fillClasses() {
+                    const p = current();
+                    $cls.empty();
+                    if (p) {
+                        p.classes.forEach(c => $('<option>').val(c.id).text(c.label).appendTo($cls));
+                        if (p.classes.some(c => c.id === node.machineClass)) { $cls.val(node.machineClass); }
+                    }
+                }
+
+                function refresh() {
+                    const p = current();
+                    const isCustomPreset = $preset.val() === 'custom';
+                    $('.vibration-zone-class-row').toggle(!isCustomPreset);
+                    $('.vibration-zone-override-row').toggle(!isCustomPreset);
+                    $('.vibration-zone-unit-row').toggle(isCustomPreset);
+                    const custom = isCustomPreset || $('#node-input-custom').is(':checked');
+                    $('.vibration-zone-custom-row').toggle(custom);
+
+                    $note.empty();
+                    if (p) {
+                        const tag = p.status === 'withdrawn' ? 'Withdrawn' : (p.status === 'draft' ? 'Draft / not bundled' : 'Current');
+                        $('<div>').append($('<b>').text(tag + ': ')).append(document.createTextNode(p.note || '')).appendTo($note);
+                        if (p.supersededBy) { $('<div>').text('Superseded by ' + p.supersededBy).appendTo($note); }
+                        const c = selectedClass();
+                        if (c && c.boundaries) {
+                            $('<div>').text('Industry-cited boundaries A/B, B/C, C/D: ' + c.boundaries.join(' / ') + ' ' + p.unit +
+                                '. Verify against your copy of the document or site policy.').appendTo($note);
+                            if (custom && $('#node-input-ab').val() === '' && $('#node-input-bc').val() === '' && $('#node-input-cd').val() === '') {
+                                $('#node-input-ab').val(c.boundaries[0]);
+                                $('#node-input-bc').val(c.boundaries[1]);
+                                $('#node-input-cd').val(c.boundaries[2]);
+                            }
+                        } else if (c) {
+                            $('<div>').text('No values are bundled for this preset: enable custom boundaries.').appendTo($note);
+                        }
+                        $('.vibration-zone-unit-label').text(p.unit);
+                    } else {
+                        $('.vibration-zone-unit-label').text($('#node-input-unit').val());
+                    }
+                }
+
+                $.getJSON('vibration-zone/presets', function (data) {
+                    presets = data.presets;
+                    presets.forEach(function (p) {
+                        const suffix = p.status === 'withdrawn' ? ' (withdrawn)' : (p.status === 'draft' ? ' (no values bundled)' : '');
+                        $('<option>').val(p.id).text(p.label + suffix).appendTo($preset);
+                    });
+                    $('<option>').val('custom').text('Custom').appendTo($preset);
+                    $preset.val(node.preset);
+                    fillClasses();
+                    refresh();
+                    $('#vibration-zone-asof').text('Status as of ' + data.statusAsOf);
+                });
+
+                $preset.on('change', function () { fillClasses(); refresh(); });
+                $cls.on('change', refresh);
+                $('#node-input-custom').on('change', refresh);
+                $('#node-input-unit').on('change keyup', refresh);
+            }
+        });
+    })();
+</script>
+
+<script type="text/html" data-template-name="vibration-zone">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name">
+    </div>
+    <div class="form-row">
+        <label for="node-input-property"><i class="fa fa-sign-in"></i> Value</label>
+        <input type="text" id="node-input-property">
+    </div>
+    <div class="form-row">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Output</label>
+        <input type="text" id="node-input-output">
+    </div>
+    <div class="form-row">
+        <label for="node-input-preset"><i class="fa fa-book"></i> Preset</label>
+        <select id="node-input-preset" style="width:70%;"></select>
+    </div>
+    <div class="form-row vibration-zone-class-row">
+        <label for="node-input-machineClass"><i class="fa fa-cog"></i> Class</label>
+        <select id="node-input-machineClass" style="width:70%;"></select>
+    </div>
+    <div class="form-row vibration-zone-override-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-custom" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-custom" style="width:auto;">Use custom boundaries</label>
+    </div>
+    <div class="form-row vibration-zone-unit-row">
+        <label for="node-input-unit">Unit</label>
+        <input type="text" id="node-input-unit" style="width:120px;">
+    </div>
+    <div class="form-row vibration-zone-custom-row">
+        <label>Boundaries</label>
+        A/B <input type="text" id="node-input-ab" style="width:60px;">
+        B/C <input type="text" id="node-input-bc" style="width:60px;">
+        C/D <input type="text" id="node-input-cd" style="width:60px;">
+        <span class="vibration-zone-unit-label"></span>
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-onlyOnChange" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-onlyOnChange" style="width:auto;">Only send when the zone changes (per msg.topic)</label>
+    </div>
+    <div class="form-tips">
+        <div id="vibration-zone-note"></div>
+        <div id="vibration-zone-asof" style="margin-top:4px; opacity:0.7;"></div>
+    </div>
+</script>
+
+<script type="text/html" data-help-name="vibration-zone">
+    <p>Classifies a vibration severity value (usually velocity RMS in mm/s) into zone A, B, C or D.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">number</span></dt>
+        <dd>The value to classify (the property is configurable, for example
+            <code>payload.velocityRms</code> after a <i>features</i> node).</dd>
+        <dt class="optional">boundaries <span class="property-type">number[3]</span></dt>
+        <dd>Overrides the configured boundaries for this message: <code>[A/B, B/C, C/D]</code>.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>zone <span class="property-type">object</span></dt>
+        <dd><code>zone</code> ("A"–"D"), <code>value</code>, <code>unit</code>, <code>boundaries</code>,
+            <code>changed</code> (zone differs from the previous message with the same topic) and
+            <code>source</code> (where the boundaries came from).</dd>
+    </dl>
+    <h3>Presets</h3>
+    <p>Presets carry boundary values commonly cited in industry literature for the named documents,
+       including withdrawn editions that some sites still specify. They are provided as recommendations
+       only, are not taken from the standards' texts, and have not been verified against them. Check them
+       against your own copy of the document or your site's alarm policy, or enter custom boundaries.</p>
+    <p>A value exactly on a boundary falls into the higher zone.</p>
+</script>

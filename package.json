@@ -1,0 +1,56 @@
+{
+  "name": "node-red-contrib-vibration",
+  "version": "0.1.0",
+  "description": "Node-RED nodes for machine vibration analysis: time-domain features, FFT spectrum and configurable severity zones (ISO 10816/20816 presets)",
+  "main": "index.js",
+  "scripts": {
+    "test": "mocha \"test/**/*_spec.js\""
+  },
+  "keywords": [
+    "node-red",
+    "vibration",
+    "fft",
+    "condition-monitoring",
+    "predictive-maintenance",
+    "iso-10816",
+    "iso-20816",
+    "rms",
+    "iiot"
+  ],
+  "author": "Han Jaemin <dudrn1947@gmail.com> (https://github.com/HanJaemin-kr)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HanJaemin-kr/node-red-contrib-vibration.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HanJaemin-kr/node-red-contrib-vibration/issues"
+  },
+  "homepage": "https://github.com/HanJaemin-kr/node-red-contrib-vibration#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "lib",
+    "nodes",
+    "examples",
+    "index.js",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "vibration-features": "nodes/vibration-features.js",
+      "vibration-fft": "nodes/vibration-fft.js",
+      "vibration-zone": "nodes/vibration-zone.js"
+    }
+  },
+  "devDependencies": {
+    "mocha": "^10.7.3",
+    "node-red": "^4.0.0",
+    "node-red-node-test-helper": "^0.3.4",
+    "should": "^13.2.3"
+  }
+}
