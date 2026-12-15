@@ -1,0 +1,182 @@
+'use strict';
+
+require('should');
+const { faultOrders } = require('../../lib/bearing');
+const { analyze } = require('../../lib/diagnose');
+const sig = require('../signals');
+
+// SKF 6205 deep-groove ball bearing (CWRU drive end).
+const BEARING_6205 = { balls: 9, ballDiameter: 7.94, pitchDiameter: 39.04, contactAngle: 0 };
+
+function shouldBeNull(v) { (v === null).should.be.true(); }
+
+
+describe('lib/diagnose analyze', function () {
+    const fs = 16384, n = 16384;
+    const rpm = 1500, shaftHz = 25;
+    const orders = faultOrders(BEARING_6205);
+
+    function run(x, extra) {
+        return analyze(x, fs, Object.assign({ unit: 'g', nominalRpm: rpm, bearing: BEARING_6205, band: [2000, 4000] }, extra));
+    }
+
+    it('detects an outer-race defect', function () {
+        const x = sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(1, shaftHz)),
+            sig.impacts(n, fs, { faultHz: orders.BPFO * shaftHz, amp: 0.5 }),
+            sig.noise(n, 0.02, 11)
+        );
+        const r = run(x);
+        r.speed.source.should.equal('estimated');
+        r.speed.rpm.should.be.approximately(1500, 6);
+        r.bearing.BPFO.harmonics.should.be.aboveOrEqual(3);
+        r.findings[0].should.containDeep({ fault: 'outer-race', confidence: 'high' });
+        r.findings.map(f => f.fault).should.not.containEql('inner-race');
+    });
+
+    it('detects an inner-race defect with 1X sidebands', function () {
+        const x = sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(1, shaftHz)),
+            sig.impacts(n, fs, { faultHz: orders.BPFI * shaftHz, amp: 0.5, modHz: shaftHz, modDepth: 0.8 }),
+            sig.noise(n, 0.02, 12)
+        );
+        const r = run(x);
+        r.findings.map(f => f.fault).should.containEql('inner-race');
+        r.findings.find(f => f.fault === 'inner-race').confidence.should.equal('high');
+    });
+
+    it('flags unbalance when 1X dominates', function () {
+        const x = sig.add(sig.tone(n, fs, shaftHz, sig.accelForVelocity(6, shaftHz)), sig.noise(n, 0.002, 13));
+        const r = run(x);
+        r.shaft.x1.should.be.approximately(6, 0.3);
+        r.findings.should.eql([r.findings.find(f => f.fault === 'unbalance')]);
+        r.findings[0].confidence.should.equal('medium');
+    });
+
+    it('flags misalignment when 2X is strong', function () {
+        const x = sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(3, shaftHz)),
+            sig.tone(n, fs, 2 * shaftHz, sig.accelForVelocity(5, 2 * shaftHz)),
+            sig.noise(n, 0.002, 14)
+        );
+        const r = run(x);
+        r.findings[0].should.containDeep({ fault: 'misalignment', confidence: 'high' });
+    });
+
+    it('reports nothing for noise and falls back to nominal speed', function () {
+        const r = run(sig.noise(n, 0.02, 15));
+        r.findings.should.eql([]);
+        r.speed.should.eql({ hz: 25, rpm: 1500, source: 'nominal' });
+        r.warnings.should.containEql('no 1X peak found near nominal speed; using nominal');
+    });
+
+    it('uses msg rpm and omits bearing and findings when asked', function () {
+        const r = analyze(sig.noise(n, 0.02, 16), fs, { rpm: 1200, findings: false, band: [2000, 4000] });
+        r.speed.should.eql({ hz: 20, rpm: 1200, source: 'msg' });
+        r.should.not.have.property('bearing');
+        r.should.not.have.property('findings');
+        r.envelope.peaks.length.should.equal(5);
+        r.envelope.peaks[0].order.should.be.approximately(r.envelope.peaks[0].frequency / 20, 1e-9);
+    });
+
+    it('marks unresolvable bearing frequencies', function () {
+        // 1024 samples at 16384 Hz -> 16 Hz bins; FTF ~10 Hz cannot be resolved
+        const r = analyze(sig.noise(1024, 0.02, 17), fs, { rpm: rpm, bearing: BEARING_6205, band: [2000, 4000] });
+        shouldBeNull(r.bearing.FTF);
+        r.warnings.some(w => /FTF .* cannot be resolved/.test(w)).should.be.true();
+    });
+
+    const ZERO_OPTS = { nominalRpm: 1500, bearing: BEARING_6205, band: [2000, 4000] };
+
+    it('reports no findings and a warning for a zero signal', function () {
+        const r = analyze(new Array(4096).fill(0), fs, ZERO_OPTS);
+        r.findings.should.eql([]);
+        r.warnings.should.containEql('signal has no energy (flat or constant input)');
+    });
+
+    it('reports no findings and a warning for a constant signal', function () {
+        const r = analyze(new Array(4096).fill(1), fs, ZERO_OPTS);
+        r.findings.should.eql([]);
+        r.warnings.should.containEql('signal has no energy (flat or constant input)');
+    });
+
+    it('does not report unbalance for a zero signal even with shaftMin 0', function () {
+        const r = analyze(new Array(4096).fill(0), fs, Object.assign({ shaftMin: 0 }, ZERO_OPTS));
+        r.findings.should.eql([]);
+    });
+
+    it('estimates speed independently of the findings threshold', function () {
+        // 1X ratio is about 20: well above the speed default of 3, below the threshold of 50
+        const x = sig.add(sig.tone(n, fs, shaftHz, sig.accelForVelocity(1, shaftHz)), sig.noise(n, 0.1, 13));
+        run(x, { threshold: 50 }).speed.source.should.equal('estimated');
+    });
+
+    it('flags misalignment with high confidence when 2X is at least 1.5 times 1X', function () {
+        const x = sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(2, shaftHz)),
+            sig.tone(n, fs, 2 * shaftHz, sig.accelForVelocity(5, 2 * shaftHz)),
+            sig.noise(n, 0.002, 19)
+        );
+        run(x).findings[0].should.containDeep({ fault: 'misalignment', confidence: 'high' });
+    });
+
+    it('produces only outer-race for the outer-race test signal', function () {
+        const x = sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(1, shaftHz)),
+            sig.impacts(n, fs, { faultHz: orders.BPFO * shaftHz, amp: 0.5 }),
+            sig.noise(n, 0.02, 11)
+        );
+        run(x).findings.map(f => f.fault).should.eql(['outer-race']);
+    });
+
+    describe('velocity and displacement input', function () {
+        const outer = () => sig.add(
+            sig.tone(n, fs, shaftHz, sig.accelForVelocity(1, shaftHz)),
+            sig.impacts(n, fs, { faultHz: orders.BPFO * shaftHz, amp: 0.5 }),
+            sig.noise(n, 0.02, 11)
+        );
+        const vel6 = () => sig.add(sig.tone(n, fs, shaftHz, 6 * Math.SQRT2), sig.noise(n, 0.05, 5));
+
+        it('warns that velocity input is less sensitive for envelope analysis', function () {
+            const r = run(outer(), { unit: 'mm/s' });
+            r.warnings.should.containEql('envelope analysis on velocity input is less sensitive to bearing impacts; use acceleration if available');
+            run(outer(), { unit: 'in/s' }).warnings.join(' ').should.match(/velocity input/);
+        });
+
+        it('gives no unit warning without bearing indicators', function () {
+            for (const unit of ['mm/s', 'um']) {
+                const r = run(vel6(), { unit, bearing: null });
+                (r.warnings || []).join(' ').should.not.match(/velocity input|displacement input/);
+            }
+        });
+
+        it('rejects an unknown unit before analysing', function () {
+            (() => analyze(vel6(), fs, { unit: 'xyz', rpm: 1500 })).should.throw(/unit must be/);
+        });
+
+        it('finds unbalance from a 6 mm/s RMS 1X velocity tone', function () {
+            const r = run(vel6(), { unit: 'mm/s', bearing: null });
+            r.shaft.x1.should.be.approximately(6, 0.2);
+            r.findings.map(f => f.fault).should.containEql('unbalance');
+        });
+
+        it('warns on displacement input and gives no bearing findings', function () {
+            const r = run(outer(), { unit: 'um' });
+            r.warnings.should.containEql('envelope analysis is not meaningful on displacement input; bearing indicators are not reliable, use acceleration for bearing faults');
+            r.should.have.property('bearing');
+            r.findings.filter(f => ['outer-race', 'inner-race', 'ball', 'cage'].includes(f.fault)).should.eql([]);
+            run(outer(), { unit: 'g' }).findings.map(f => f.fault).should.containEql('outer-race');
+        });
+
+        it('still finds unbalance on displacement input', function () {
+            const um = 6 * Math.SQRT2 / 1000 / (2 * Math.PI * shaftHz) * 1e6;
+            const x = sig.add(sig.tone(n, fs, shaftHz, um), sig.noise(n, 0.05, 6));
+            run(x, { unit: 'um' }).findings.map(f => f.fault).should.containEql('unbalance');
+        });
+    });
+
+    it('requires a speed', function () {
+        (() => analyze(sig.noise(n, 0.02, 18), fs, {})).should.throw(/shaft speed unknown/);
+        (() => analyze(sig.noise(n, 0.02, 18), fs, { rpm: -5 })).should.throw(/rpm/);
+    });
+});

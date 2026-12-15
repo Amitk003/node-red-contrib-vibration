@@ -5,16 +5,19 @@
 
 # node-red-contrib-vibration
 
-설비 진동 분석용 Node-RED 노드입니다. 시간영역 특징값, FFT 스펙트럼, 그리고 ISO 10816 / ISO 20816
-프리셋을 갖춘 심각도 구간(zone) 판정을 제공합니다.
+설비 진동 분석용 Node-RED 노드입니다. 시간영역 특징값, FFT·엔벨로프 스펙트럼, 베어링·축 고장 지표,
+그리고 ISO 10816 / ISO 20816 프리셋을 갖춘 심각도 구간(zone) 판정을 제공합니다.
 
 상태 감시(condition monitoring)와 예지보전(predictive maintenance) 플로우를 위해 만들었습니다.
 가속도계 파형을 받아 운영자가 판단할 수 있는 숫자로 바꾸고, 설비가 더 나쁜 구간으로 넘어가면
-알람을 냅니다.
+알람을 내며, 가능성 높은 원인까지 짚어 줍니다.
+
+![Node-RED 편집기에서 실행한 bearing-diagnosis 예제: diagnose 노드가 외륜 결함을 high 신뢰도로 보고합니다](https://raw.githubusercontent.com/HanJaemin-kr/node-red-contrib-vibration/main/docs/images/bearing-diagnosis.png)
 
 ```
 [가속도계] → [features] → [zone] → 알람 / 대시보드 / 데이터베이스
           ↘ [fft] → 스펙트럼 피크
+          ↘ [diagnose] → 베어링 / 불평형 / 정렬불량 판정
 ```
 
 ## 설치
@@ -66,21 +69,80 @@ Hann, Hamming, Blackman, rectangular 윈도우를 적용한 단측(single-sided)
 > 취급하고, 실제로 쓰기 전에 직접 보유한 표준 문서나 현장의 알람 정책과 대조해 확인하세요.
 > 이 프로젝트는 ISO와 관련이 없으며 ISO의 승인을 받지 않았습니다.
 
+### envelope
+
+엔벨로프 스펙트럼을 계산합니다. 구조 공진 주변 대역(기본 500–2000 Hz)으로 대역통과한 뒤 힐버트
+변환으로 복조하고, 그 진폭 스펙트럼을 구합니다. 베어링 결함 위를 전동체가 지나갈 때처럼 반복되는
+충격은 반복 주기에 해당하는 주파수의 피크로 나타납니다. `msg.band = [low, high]`로 대역을 덮어쓸 수
+있습니다.
+
+### diagnose
+
+진동 파형(가속도, 속도, 변위)에서 고장 원인 지표를 한 번에 계산합니다.
+
+- **회전속도**: `msg.rpm`이 있으면 그 값을, 없으면 정격 속도 ±허용범위에서 찾은 1X 피크를 씁니다.
+  피크가 뚜렷하지 않으면 정격 속도를 쓰고 경고를 남깁니다.
+- **축 성분**: 1X, 2X, 3X 진동 속도(mm/s RMS)와 2X/1X 비율.
+- **베어링 결함**: 베어링 형상값(볼 개수, 볼·피치 지름, 접촉각)이나 카탈로그 결함 차수로 BPFO, BPFI,
+  BSF, FTF를 계산하고, 각각의 엔벨로프 진폭, 주변 배경 대비 비율, 연속 하모닉 개수를 냅니다.
+  `msg.bearing`으로 설정을 덮어쓸 수 있습니다.
+- **판정**(선택): 결함 주파수의 1x와 2x가 함께 두드러지면 `outer-race`, `inner-race`, `ball`, `cage`
+  (하모닉 3개 이상이거나 내륜 결함에 1X 측대역이 보이면 high), 1X가 우세하면 `unbalance`,
+  2X가 크면 `misalignment`.
+  평탄하거나 에너지가 0인 신호는 `warnings`에 항목만 남기고 판정은 내지 않습니다.
+  입력은 가속도(g, m/s²), 속도(mm/s, in/s), 변위(µm, mil) 모두 가능하며 축 성분은 입력 단위와 무관하게
+  항상 mm/s RMS로 보고합니다. 속도 입력은 엔벨로프 분석의 충격 감도가 떨어진다는 경고를, 변위 입력은
+  경고와 함께 베어링 판정을 내지 않습니다.
+  출력의 `changed`는 같은 `msg.topic`의 이전 메시지와 판정이 달라졌는지를 나타내며, "Only send when
+  findings change"를 켜면 달라진 메시지만 내보냅니다.
+  `msg.band`는 엔벨로프 노드와 같이 메시지마다 엔벨로프 대역을 덮어씁니다.
+
+```js
+{
+  speed:   { hz: 25.0, rpm: 1500, source: 'estimated' },
+  shaft:   { x1: 4.1, x2: 1.6, x3: 0.3, x2_x1: 0.39 },
+  bearing: { BPFO: { order: 3.585, freq: 89.6, amp: 0.05, ratio: 355, harmonics: 4 }, ... },
+  envelope:{ band: [2000, 4000], peaks: [{ frequency: 90, order: 3.6, amplitude: 0.05 }, ...] },
+  findings:[{ fault: 'outer-race', confidence: 'high', evidence: 'BPFO 1x-4x above 3x background (1x ratio 355.3x)' }]
+}
+```
+
+> **한계.** 판정은 선별용 보조 정보이며 진단을 대신하지 않습니다. 센서 축 하나로는 불평형과 다른 1X
+> 원인을 구분할 수 없습니다. 기본 문턱값(배경의 3배, 2.8 mm/s)은 출발점이므로 정상 설비와 결함 설비
+> 데이터로 현장에 맞게 조정하세요. 엔벨로프 대역은 충격이 가진하는 공진을 포함해야 합니다. BSF는 볼
+> 자전 주파수 1배 기준이며, 카탈로그에 따라 2배 값을 싣기도 합니다.
+
+### 입력 길이 상한
+
+노드는 1,048,576 샘플을 넘는 입력을 거부합니다. Node-RED의 `settings.js`에서 상한을 바꿀 수 있습니다.
+
+```js
+vibrationMaxSamples: 2097152,
+```
+
 ## 예제
 
-**메뉴 → Import → Examples → node-red-contrib-vibration → vibration-monitoring** 을 가져오세요.
-펌프에 붙은 가속도계를 모사해 세 노드를 모두 거치는 플로우입니다.
+**메뉴 → Import → Examples → node-red-contrib-vibration** 에서 가져오세요.
+
+- **vibration-monitoring**: 펌프 가속도계를 모사해 features, fft, zone을 거치는 플로우입니다.
+- **bearing-diagnosis**: 6205 베어링이 달린 펌프를 모사해 정상과 외륜 결함 메시지를 번갈아 보내고,
+  diagnose와 envelope를 거치는 플로우입니다.
 
 ## 코드에서 직접 사용
 
 신호처리 함수는 Node-RED에 의존하지 않습니다.
 
 ```js
-const { stats, fft, zones } = require('node-red-contrib-vibration');
+const { stats, fft, zones, diagnose } = require('node-red-contrib-vibration');
 
 const f = stats.features(samples);
 const v = fft.velocityRmsFromAcceleration(samples, 5120, { unit: 'g' });
 const zone = zones.classify(v, zones.getClass('iso20816-3-2022', 'group2-rigid').boundaries);
+const d = diagnose.analyze(samples, 16384, {
+    nominalRpm: 1500,
+    bearing: { balls: 9, ballDiameter: 7.94, pitchDiameter: 39.04 },
+    band: [2000, 4000]
+});
 ```
 
 ## 개발
@@ -90,8 +152,16 @@ npm install
 npm test
 ```
 
-기여를 환영합니다. 특히 출처를 밝힌 새 프리셋과 실제 설비에서 측정한 테스트 신호가 반갑습니다.
-[CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요. (기여 안내는 영어로 되어 있습니다.)
+## 기여하기
+
+코드, 실제 설비에서 측정한 신호, 베어링 제원, 출처를 밝힌 프리셋, 번역, 버그 제보 모두 환영합니다.
+
+- [`good first issue`](https://github.com/HanJaemin-kr/node-red-contrib-vibration/labels/good%20first%20issue)
+  이슈로 시작하거나, 로드맵의 더 큰 [`help wanted`](https://github.com/HanJaemin-kr/node-red-contrib-vibration/labels/help%20wanted)
+  항목을 골라 주세요.
+- 질문이나 만든 플로우는 [Discussions](https://github.com/HanJaemin-kr/node-red-contrib-vibration/discussions)에 올려 주세요.
+- 개발 환경과 측정 데이터 공유 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에, 행동 강령은
+  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)에 있습니다. (두 문서는 영어로 되어 있습니다.)
 
 이 문서는 [README.md](README.md)(영어)의 번역입니다. 두 문서의 내용이 다르면 영어 README가 기준입니다.
 

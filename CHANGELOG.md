@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- `vibration-envelope` node: band-pass + Hilbert envelope spectrum with peak detection.
+- `vibration-diagnose` node: shaft speed estimation near a nominal speed (or `msg.rpm`), 1X/2X/3X
+  levels in mm/s, bearing defect indicators (BPFO, BPFI, BSF, FTF) from geometry or orders, and
+  optional findings for bearing defects, unbalance and misalignment.
+- `lib/envelope`, `lib/bearing`, `lib/diagnose` exported for programmatic use.
+- Example flow `bearing-diagnosis`.
+- `vibration-diagnose`: `msg.band` overrides the envelope band.
+- `vibration-diagnose`: the status becomes a ring with a warning count when the analysis has warnings.
+- `vibration-diagnose`: `changed` output flag and an "Only send when findings change" option.
+- `vibration-diagnose`: input may be acceleration (g, m/s2), velocity (mm/s, in/s) or displacement
+  (um, mil); shaft levels are always mm/s RMS. Velocity and displacement input add a warning (only when
+  bearing indicators are requested), and displacement input produces no bearing findings.
+
+### Changed
+
+- All waveform nodes (features, fft, envelope, diagnose) now reject inputs longer than 1,048,576 samples by default; raise the limit with `vibrationMaxSamples` in settings.js.
+
+### Fixed
+
+- Example flows now include a tab, so they also run when used directly as a flow file.
+
 ## [0.2.0] - 2026-12-14
 
 ### Changed

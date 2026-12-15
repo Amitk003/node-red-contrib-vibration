@@ -1,0 +1,111 @@
+'use strict';
+
+const { analyze } = require('../lib/diagnose');
+const { faultOrders } = require('../lib/bearing');
+const { DEFAULT_BAND } = require('../lib/envelope');
+const { resolveMaxSamples, toSamples, resolveSampleRate, num, round, roundDeep } = require('../lib/input');
+
+/** Bearing object from node settings, or null when mode is 'none'. */
+function bearingFromConfig(config) {
+    if (config.bearingMode === 'geometry') {
+        return {
+            balls: num(config.balls, null),
+            ballDiameter: num(config.ballDiameter, null),
+            pitchDiameter: num(config.pitchDiameter, null),
+            contactAngle: num(config.contactAngle, 0)
+        };
+    }
+    if (config.bearingMode === 'orders') {
+        return { bpfo: config.bpfo, bpfi: config.bpfi, bsf: config.bsf, ftf: config.ftf };
+    }
+    return null;
+}
+
+/** Throws a RangeError describing the first invalid setting. */
+function validateConfig(opts) {
+    if (opts.nominalRpm != null && !(opts.nominalRpm > 0)) { throw new RangeError('nominal RPM must be a positive number'); }
+    if (!(opts.tolerance > 0 && opts.tolerance <= 0.5)) { throw new RangeError('speed tolerance must be between 0 and 50 %'); }
+    const [lo, hi] = opts.band;
+    if (!(lo >= 0) || !(lo < hi)) { throw new RangeError('envelope band low must be >= 0 and lower than band high'); }
+    if (!(opts.threshold > 1)) { throw new RangeError('threshold must be greater than 1'); }
+    if (!(opts.shaftMin >= 0)) { throw new RangeError('shaft minimum level must be zero or more'); }
+    if (opts.bearing) { faultOrders(opts.bearing); }
+}
+
+const SEVERITY_FILL = { high: 'red', medium: 'yellow' };
+
+module.exports = function (RED) {
+    function VibrationDiagnoseNode(config) {
+        RED.nodes.createNode(this, config);
+        const node = this;
+        const maxLength = resolveMaxSamples(RED.settings && RED.settings.vibrationMaxSamples);
+        const property = config.property || 'payload';
+        const output = config.output || 'payload';
+        const decimals = num(config.decimals, null);
+        const onlyOnChange = config.onlyOnChange === true;
+        const lastFindings = new Map();
+        const opts = {
+            unit: config.accelUnit || 'g',
+            nominalRpm: num(config.nominalRpm, null),
+            tolerance: num(config.tolerance, 10) / 100,
+            bearing: bearingFromConfig(config),
+            band: [num(config.bandLow, DEFAULT_BAND[0]), num(config.bandHigh, DEFAULT_BAND[1])],
+            findings: config.findings !== false,
+            threshold: num(config.threshold, 3),
+            shaftMin: num(config.shaftMin, 2.8)
+        };
+
+        let configError = null;
+        try { validateConfig(opts); }
+        catch (err) {
+            configError = err;
+            node.status({ fill: 'red', shape: 'ring', text: err.message });
+        }
+
+        node.on('input', function (msg, send, done) {
+            if (configError) { done(configError); return; }
+            try {
+                const samples = toSamples(RED.util.getMessageProperty(msg, property), { maxLength });
+                const sr = resolveSampleRate(msg, config.sampleRate);
+                const runOpts = Object.assign({}, opts, {
+                    rpm: msg.rpm,
+                    band: Array.isArray(msg.band) ? msg.band : opts.band,
+                    bearing: msg.bearing != null ? msg.bearing : opts.bearing
+                });
+                const result = roundDeep(analyze(samples, sr, runOpts), decimals);
+                let changed = true;
+                if (result.findings) {
+                    const key = msg.topic === undefined ? '' : String(msg.topic);
+                    const signature = result.findings.map(f => f.fault + ':' + f.confidence).sort().join(',');
+                    changed = lastFindings.get(key) !== signature;
+                    lastFindings.set(key, signature);
+                    result.changed = changed;
+                }
+                RED.util.setMessageProperty(msg, output, result, true);
+
+                const rpmText = round(result.speed.rpm, 0) + ' rpm';
+                const warnCount = result.warnings ? result.warnings.length : 0;
+                const warnText = warnCount ? ' · ' + warnCount + (warnCount === 1 ? ' warning' : ' warnings') : '';
+                const shape = warnCount ? 'ring' : 'dot';
+                if (!result.findings) {
+                    node.status({ fill: 'grey', shape: 'ring', text: rpmText + warnText });
+                } else if (result.findings.length === 0) {
+                    node.status({ fill: 'green', shape, text: 'OK · ' + rpmText + warnText });
+                } else {
+                    const worst = result.findings[0];
+                    node.status({ fill: SEVERITY_FILL[worst.confidence], shape, text: worst.fault + ' (' + worst.confidence + ') · ' + rpmText + warnText });
+                }
+                if (onlyOnChange && result.findings && !changed) { done(); return; }
+                send(msg);
+                done();
+            } catch (err) {
+                node.status({ fill: 'red', shape: 'ring', text: err.message });
+                done(err);
+            }
+        });
+
+        node.on('close', function () { lastFindings.clear(); });
+    }
+
+    RED.nodes.registerType('vibration-diagnose', VibrationDiagnoseNode);
+};

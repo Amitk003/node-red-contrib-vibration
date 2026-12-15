@@ -1,0 +1,207 @@
+<script type="text/javascript">
+    (function () {
+        function blankOrPositive(v) { return v === '' || v == null || Number(v) > 0; }
+        RED.nodes.registerType('vibration-diagnose', {
+            category: 'vibration',
+            color: '#9FC5B4',
+            defaults: {
+                name: { value: '' },
+                property: { value: 'payload', required: true },
+                output: { value: 'payload', required: true },
+                sampleRate: { value: '', validate: blankOrPositive },
+                accelUnit: { value: 'g' },
+                nominalRpm: { value: '', validate: blankOrPositive },
+                tolerance: { value: 10, validate: function (v) { return Number(v) > 0 && Number(v) <= 50; } },
+                bearingMode: { value: 'none' },
+                balls: { value: '', validate: function (v) { return this.bearingMode !== 'geometry' || (Number.isInteger(Number(v)) && Number(v) >= 3); } },
+                ballDiameter: { value: '', validate: function (v) { return this.bearingMode !== 'geometry' || Number(v) > 0; } },
+                pitchDiameter: { value: '', validate: function (v) { return this.bearingMode !== 'geometry' || Number(v) > Number(this.ballDiameter); } },
+                contactAngle: { value: 0, validate: function (v) { return v === '' || (Number(v) >= 0 && Number(v) <= 60); } },
+                bpfo: { value: '', validate: function (v) {
+                    if (!blankOrPositive(v)) { return false; }
+                    if (this.bearingMode !== 'orders') { return true; }
+                    return [v, this.bpfi, this.bsf, this.ftf].some(x => x !== '' && x != null);
+                } },
+                bpfi: { value: '', validate: blankOrPositive },
+                bsf: { value: '', validate: blankOrPositive },
+                ftf: { value: '', validate: blankOrPositive },
+                bandLow: { value: 500, validate: function (v) { return v !== '' && Number(v) >= 0; } },
+                bandHigh: { value: 2000, validate: function (v) { return Number(v) > Number(this.bandLow); } },
+                findings: { value: true },
+                onlyOnChange: { value: false },
+                threshold: { value: 3, validate: function (v) { return Number(v) > 1; } },
+                shaftMin: { value: 2.8, validate: function (v) { return v !== '' && Number(v) >= 0; } },
+                decimals: { value: '', validate: function (v) { return v === '' || (Number.isInteger(Number(v)) && Number(v) >= 0); } }
+            },
+            inputs: 1,
+            outputs: 1,
+            icon: 'font-awesome/fa-stethoscope',
+            label: function () { return this.name || 'vibration diagnose'; },
+            paletteLabel: 'diagnose',
+            oneditprepare: function () {
+                $('#node-input-property').typedInput({ types: ['msg'] });
+                $('#node-input-output').typedInput({ types: ['msg'] });
+                function toggle() {
+                    const mode = $('#node-input-bearingMode').val();
+                    $('.vibration-geometry-row').toggle(mode === 'geometry');
+                    $('.vibration-orders-row').toggle(mode === 'orders');
+                    $('.vibration-findings-row').toggle($('#node-input-findings').is(':checked'));
+                }
+                $('#node-input-bearingMode, #node-input-findings').on('change', toggle);
+                toggle();
+            }
+        });
+    })();
+</script>
+
+<script type="text/html" data-template-name="vibration-diagnose">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name">
+    </div>
+    <div class="form-row">
+        <label for="node-input-property"><i class="fa fa-sign-in"></i> Input</label>
+        <input type="text" id="node-input-property">
+    </div>
+    <div class="form-row">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Output</label>
+        <input type="text" id="node-input-output">
+    </div>
+    <div class="form-row">
+        <label for="node-input-sampleRate"><i class="fa fa-clock-o"></i> Sample rate</label>
+        <input type="text" id="node-input-sampleRate" placeholder="Hz (or msg.sampleRate)" style="width:180px;"> Hz
+    </div>
+    <div class="form-row">
+        <label for="node-input-accelUnit">Input unit</label>
+        <select id="node-input-accelUnit" style="width:180px;">
+            <optgroup label="Acceleration">
+                <option value="g">g</option>
+                <option value="m/s2">m/s²</option>
+            </optgroup>
+            <optgroup label="Velocity">
+                <option value="mm/s">mm/s</option>
+                <option value="in/s">in/s</option>
+            </optgroup>
+            <optgroup label="Displacement">
+                <option value="um">µm</option>
+                <option value="mil">mil</option>
+            </optgroup>
+        </select>
+    </div>
+    <div class="form-row">
+        <label for="node-input-nominalRpm"><i class="fa fa-refresh"></i> Nominal speed</label>
+        <input type="text" id="node-input-nominalRpm" placeholder="rpm (or msg.rpm)" style="width:120px;"> rpm
+        &plusmn; <input type="text" id="node-input-tolerance" style="width:50px;"> %
+    </div>
+    <div class="form-row">
+        <label for="node-input-bearingMode"><i class="fa fa-circle-o"></i> Bearing</label>
+        <select id="node-input-bearingMode" style="width:180px;">
+            <option value="none">none</option>
+            <option value="geometry">geometry</option>
+            <option value="orders">defect orders</option>
+        </select>
+    </div>
+    <div class="form-row vibration-geometry-row">
+        <label for="node-input-balls">Balls</label>
+        <input type="text" id="node-input-balls" style="width:60px;">
+        Contact angle <input type="text" id="node-input-contactAngle" style="width:50px;"> °
+    </div>
+    <div class="form-row vibration-geometry-row">
+        <label for="node-input-ballDiameter">Diameters</label>
+        ball <input type="text" id="node-input-ballDiameter" style="width:70px;">
+        pitch <input type="text" id="node-input-pitchDiameter" style="width:70px;"> (same unit)
+    </div>
+    <div class="form-row vibration-orders-row">
+        <label for="node-input-bpfo">Orders</label>
+        BPFO <input type="text" id="node-input-bpfo" style="width:55px;">
+        BPFI <input type="text" id="node-input-bpfi" style="width:55px;">
+    </div>
+    <div class="form-row vibration-orders-row">
+        <label>&nbsp;</label>
+        BSF <input type="text" id="node-input-bsf" style="width:55px;">
+        FTF <input type="text" id="node-input-ftf" style="width:55px;">
+    </div>
+    <div class="form-row">
+        <label for="node-input-bandLow">Envelope band</label>
+        <input type="text" id="node-input-bandLow" style="width:80px;"> –
+        <input type="text" id="node-input-bandHigh" style="width:80px;"> Hz
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-findings" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-findings" style="width:auto;">Report findings</label>
+    </div>
+    <div class="form-row vibration-findings-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-onlyOnChange" style="width:auto; margin:0 6px 0 0;">
+        <label for="node-input-onlyOnChange" style="width:auto;">Only send when findings change</label>
+    </div>
+    <div class="form-row vibration-findings-row">
+        <label for="node-input-threshold">Thresholds</label>
+        <input type="text" id="node-input-threshold" style="width:50px;"> &times; background,
+        shaft &ge; <input type="text" id="node-input-shaftMin" style="width:50px;"> mm/s
+    </div>
+    <div class="form-row">
+        <label for="node-input-decimals">Decimals</label>
+        <input type="text" id="node-input-decimals" placeholder="no rounding" style="width:120px;">
+    </div>
+</script>
+
+<script type="text/html" data-help-name="vibration-diagnose">
+    <p>Fault-cause indicators from a vibration waveform (acceleration, velocity or displacement): shaft speed, 1X/2X/3X levels, rolling-element
+       bearing defect frequencies in the envelope spectrum, and optional rule-based findings.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">number[] | TypedArray</span></dt>
+        <dd>Waveform samples in the configured input unit (the input property is configurable).</dd>
+        <dt class="optional">sampleRate <span class="property-type">number</span></dt>
+        <dd>Sampling rate in Hz. Overrides the node setting.</dd>
+        <dt class="optional">rpm <span class="property-type">number</span></dt>
+        <dd>Measured shaft speed. When present, speed estimation is skipped.</dd>
+        <dt class="optional">band <span class="property-type">[number, number]</span></dt>
+        <dd>Envelope band <code>[low, high]</code> in Hz. Overrides the band setting.</dd>
+        <dt class="optional">bearing <span class="property-type">object</span></dt>
+        <dd>Overrides the bearing setting: <code>{balls, ballDiameter, pitchDiameter, contactAngle}</code>
+            or <code>{bpfo, bpfi, bsf, ftf}</code> (orders, multiples of shaft speed).</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>
+            <ul>
+                <li><code>speed {hz, rpm, source}</code>, source is <code>msg</code>, <code>estimated</code> or <code>nominal</code></li>
+                <li><code>shaft {x1, x2, x3, x2_x1}</code> in mm/s RMS</li>
+                <li><code>bearing {BPFO, BPFI, BSF, FTF}</code>, each <code>{order, freq, amp, ratio, harmonics}</code> or <code>null</code></li>
+                <li><code>envelope {band, peaks[{frequency, order, amplitude}]}</code></li>
+                <li><code>findings[{fault, confidence, evidence}]</code> when findings are on</li>
+                <li><code>changed</code> (boolean) when findings are on: true when the set of findings differs
+                    from the previous message with the same <code>msg.topic</code> (always true for the first one)</li>
+                <li><code>warnings[]</code> when the analysis was degraded</li>
+            </ul>
+        </dd>
+    </dl>
+    <p>With <strong>Only send when findings change</strong> the node updates its status for every message but
+       only sends a message when <code>changed</code> is true.</p>
+    <h3>Input units</h3>
+    <p>Acceleration (g, m/s²), velocity (mm/s, in/s) or displacement (µm, mil; 1 mil = 25.4 µm). Shaft levels
+       are always reported in mm/s RMS, whatever the input unit. Envelope analysis works best on acceleration:
+       velocity input is less sensitive to bearing impacts, and on displacement input the bearing indicators
+       are not reliable, so no bearing findings are produced (unbalance and misalignment still are). Both cases
+       add an entry to <code>warnings</code>.</p>
+    <h3>Status</h3>
+    <p>The status shows the worst finding (red high, yellow medium, green OK) as a dot. When the analysis
+       produced warnings it becomes a ring and the text ends with the warning count; the details are in
+       <code>payload.warnings</code>. When findings are off, the status is always a grey ring.</p>
+    <h3>Details</h3>
+    <p>Inputs longer than 1,048,576 samples are rejected; raise the limit with <code>vibrationMaxSamples</code> in settings.js.</p>
+    <p>Without <code>msg.rpm</code>, the node looks for the 1X peak within the tolerance around the nominal
+       speed and falls back to nominal (with a warning) when none stands out.</p>
+    <p><code>ratio</code> is the amplitude at a frequency divided by the median of its surroundings;
+       <code>harmonics</code> counts consecutive multiples whose ratio reaches the threshold. A bearing
+       finding needs at least 1x and 2x; three or more harmonics, or inner-race lines with 1X sidebands,
+       give high confidence. Unbalance (1X dominant) and misalignment (strong 2X) use the shaft minimum
+       level.</p>
+    <p>A single sensor axis cannot tell unbalance from other 1X causes, and the default thresholds are
+       starting points: tune them against known-good and known-faulty machines on your site. BSF uses the
+       1x ball spin convention; some catalogues list twice that value.</p>
+</script>

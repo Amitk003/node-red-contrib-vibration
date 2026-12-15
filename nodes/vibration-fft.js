@@ -1,12 +1,13 @@
 'use strict';
 
 const { spectrum, peaks } = require('../lib/fft');
-const { toSamples, resolveSampleRate, round } = require('../lib/input');
+const { resolveMaxSamples, toSamples, resolveSampleRate, round } = require('../lib/input');
 
 module.exports = function (RED) {
     function VibrationFftNode(config) {
         RED.nodes.createNode(this, config);
         const node = this;
+        const maxLength = resolveMaxSamples(RED.settings && RED.settings.vibrationMaxSamples);
         const property = config.property || 'payload';
         const output = config.output || 'payload';
         const windowName = config.window || 'hann';
@@ -17,7 +18,7 @@ module.exports = function (RED) {
 
         node.on('input', function (msg, send, done) {
             try {
-                const samples = toSamples(RED.util.getMessageProperty(msg, property));
+                const samples = toSamples(RED.util.getMessageProperty(msg, property), { maxLength });
                 const sr = resolveSampleRate(msg, config.sampleRate);
                 const spec = spectrum(samples, sr, { window: windowName });
                 const r = v => round(v, decimals);
