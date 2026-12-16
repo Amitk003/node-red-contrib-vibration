@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format follows
 - `vibration-zone`: "Baseline-relative" mode: boundaries are a baseline times ratios for A/B, B/C and C/D
   (default 1.25, 1.5, 2), with the baseline set on the node or sent as `msg.baseline` (#2).
 - `fft.bandsRms`, `fft.validateBands`, `zones.baselineBoundaries`, `zones.validateBaseline` for programmatic use.
+- Output format option on features, fft, envelope and diagnose: **Flat numbers** writes `msg.payload` as a flat
+  object of numbers (for example `peak1_freq`, `x1`, `BPFO_ratio`, `level_outer_race`) and adds
+  `topic` from `msg.topic` to `msg.tags`; join them with a change node for node-red-contrib-influxdb.
+- fft and envelope: **Series** format writes `[{ x: frequency, y: amplitude }]` for Dashboard 2 charts.
+- `lib/format` for programmatic use.
+- Example flow `store-and-chart`.
 
 ## [0.3.0] - 2026-12-15
 
