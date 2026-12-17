@@ -21,6 +21,13 @@ All notable changes to this project are documented here. The format follows
 - Example flow `store-and-chart`.
 - Grafana dashboard for InfluxDB 2 (`grafana/vibration-dashboard.json`) and example flow `influxdb-grafana`.
 - `demo/`: `docker compose up` starts Node-RED, InfluxDB and Grafana with a simulated pump and the dashboard loaded.
+- `fft.resolveVelocityBand` and `fft.VELOCITY_BAND` for programmatic use.
+
+### Fixed
+
+- `vibration-features`: when the sample rate is below twice the upper velocity band edge, `velocityBand` now
+  reports the band actually used (cut at Nyquist), the output gets `warnings` and the status turns yellow.
+  A band whose low edge is at or above Nyquist gives an error that names the sample rate (#26).
 
 ## [0.3.0] - 2026-12-15
 
