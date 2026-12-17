@@ -178,8 +178,13 @@ InfluxDB 2와 Grafana는 [grafana/](grafana/README.md)를 참고하세요. 예�
 **메뉴 → Import → Examples → node-red-contrib-vibration** 에서 가져오세요.
 
 - **vibration-monitoring**: 펌프 가속도계를 모사해 features, fft, zone을 거치는 플로우입니다.
+- **influxdb-grafana**: 펌프를 모사해 features와 diagnosis 결과를 InfluxDB에 저장하는 플로우입니다.
+  [grafana/](grafana/README.md)의 Grafana 대시보드와 함께 씁니다.
+- **store-and-chart**: features는 flat 출력(InfluxDB용), fft는 series 출력(차트용)으로 내보내는 플로우입니다.
 - **bearing-diagnosis**: 6205 베어링이 달린 펌프를 모사해 정상과 외륜 결함 메시지를 번갈아 보내고,
   diagnose와 envelope를 거치는 플로우입니다.
+- **trend**: 두 토픽에 천천히 오르는 값을 trend 노드로 보내고, 토픽별 value, ewma, slopePerHour, count를
+  debug 창에 보여 주는 플로우입니다.
 
 ## 코드에서 직접 사용
 
