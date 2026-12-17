@@ -191,10 +191,11 @@ Import **Menu → Import → Examples → node-red-contrib-vibration**:
 The signal-processing helpers have no Node-RED dependency:
 
 ```js
-const { stats, fft, zones, diagnose, trend } = require('node-red-contrib-vibration');
+const { stats, fft, zones, diagnose, velocity, trend } = require('node-red-contrib-vibration');
 
 const f = stats.features(samples);
 const v = fft.velocityRmsFromAcceleration(samples, 5120, { unit: 'g' });
+const vd = velocity.velocityRms(samples, 5120, { unit: 'um' });
 const zone = zones.classify(v, zones.getClass('iso20816-3-2022', 'group2-rigid').boundaries);
 const d = diagnose.analyze(samples, 16384, {
     nominalRpm: 1500,
