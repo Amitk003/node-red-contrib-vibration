@@ -226,6 +226,14 @@ source, translations and bug reports.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and how to share recordings, and the
   [code of conduct](CODE_OF_CONDUCT.md).
 
+## Contributors
+
+Thanks to everyone who has contributed so far!
+
+<a href="https://github.com/HanJaemin-kr/node-red-contrib-vibration/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=HanJaemin-kr/node-red-contrib-vibration" alt="Contributors" />
+</a>
+
 ## License
 
 [MIT](LICENSE)
