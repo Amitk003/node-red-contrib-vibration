@@ -6,6 +6,7 @@ const featuresNode = require('../../nodes/vibration-features.js');
 const fftNode = require('../../nodes/vibration-fft.js');
 const envelopeNode = require('../../nodes/vibration-envelope.js');
 const diagnoseNode = require('../../nodes/vibration-diagnose.js');
+const trendNode = require('../../nodes/vibration-trend.js');
 const sig = require('../signals');
 
 helper.init(require.resolve('node-red'));
@@ -125,6 +126,18 @@ describe('output formats', function () {
         await new Promise(resolve => setTimeout(resolve, 600));
         received.length.should.equal(1);
         received[0].payload.x1.should.equal(Math.round(received[0].payload.x1 * 10) / 10);
+    });
+
+    it('trend: flat output and tags from topic', async function () {
+        const msg = await run(trendNode, 'vibration-trend', { format: 'flat' }, { payload: 2.5, topic: 'pump-1' });
+        msg.payload.should.eql({ value: 2.5, ewma: 2.5, count: 1 });
+        msg.tags.should.eql({ topic: 'pump-1' });
+    });
+
+    it('trend: default format keeps object output and sets no tags', async function () {
+        const msg = await run(trendNode, 'vibration-trend', {}, { payload: 2.5, topic: 'pump-1' });
+        msg.payload.should.eql({ value: 2.5, ewma: 2.5, slopePerHour: null, count: 1 });
+        msg.should.not.have.property('tags');
     });
 
     it('unknown format values fall back to the object output', async function () {
