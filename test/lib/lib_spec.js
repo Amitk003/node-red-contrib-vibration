@@ -55,6 +55,20 @@ describe('lib/fft', function () {
         fft.peaks(spec, 1)[0].amplitude.should.be.approximately(3, 0.01);
     });
 
+    it('reports the true amplitude of an off-bin tone at any record length', function () {
+        const fs = 5120;
+        // 27.5 Hz sits halfway between true bins at n=1024 (5 Hz spacing).
+        for (const n of [1024, 1025]) {
+            const spec = fft.spectrum(sine({ amp: 1, freq: 27.5, fs, n }), fs);
+            const top = fft.peaks(spec, 1)[0];
+            top.frequency.should.be.approximately(27.5, 0.1);
+            top.amplitude.should.be.approximately(1, 0.05);
+        }
+        // Padding is unchanged, so resolution stays sampleRate / nfft.
+        fft.spectrum(sine({ amp: 1, freq: 27.5, fs, n: 1024 }), fs).resolution.should.equal(fs / 1024);
+        fft.spectrum(sine({ amp: 1, freq: 27.5, fs, n: 1025 }), fs).resolution.should.equal(fs / 2048);
+    });
+
     it('zero-pads non power-of-two input', function () {
         const spec = fft.spectrum(sine({ freq: 50, fs: 1000, n: 1000 }), 1000);
         spec.nfft.should.equal(1024);
