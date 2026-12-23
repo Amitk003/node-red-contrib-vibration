@@ -55,6 +55,8 @@ export namespace fft {
     }
     /** Single-sided amplitude spectrum (peak amplitude per bin, in input units). */
     function spectrum(samples: Samples, sampleRate: number, opts?: SpectrumOptions): Spectrum;
+    /** RMS average of the spectra of half-overlapping segments (length in samples); one plain spectrum below 1.5 segments. */
+    function averagedSpectrum(samples: Samples, sampleRate: number, length: number, opts?: SpectrumOptions): Spectrum;
     function peaks(spec: Spectrum, count?: number, opts?: { minFrequency?: number }): Peak[];
     function interpolatePeak(spec: Spectrum, k: number): Peak;
     interface BandRmsOptions {
@@ -132,7 +134,7 @@ export namespace envelope {
     const DEFAULT_BAND: number[];
     function resolveBand(band: number[], sampleRate: number): { band: number[]; warnings: string[] };
     interface EnvelopeOptions {
-        band?: number[];
+        band?: number[] | 'auto';
         window?: WindowName;
     }
     function envelope(samples: Samples, sampleRate: number, opts?: EnvelopeOptions): { envelope: number[]; band: number[]; warnings: string[] };
@@ -168,7 +170,7 @@ export namespace diagnose {
         nominalRpm?: number;
         tolerance?: number;
         bearing?: bearing.BearingGeometry | bearing.BearingOrders;
-        band?: number[];
+        band?: number[] | 'auto';
         findings?: boolean;
         threshold?: number;
         shaftMin?: number;

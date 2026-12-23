@@ -3,6 +3,9 @@
 require('should');
 const { faultOrders } = require('../../lib/bearing');
 const { analyze } = require('../../lib/diagnose');
+const { envelopeSpectrum } = require('../../lib/envelope');
+const { peaks } = require('../../lib/fft');
+const { indicator } = require('../../lib/indicators');
 const sig = require('../signals');
 
 // SKF 6205 deep-groove ball bearing (CWRU drive end).
@@ -32,6 +35,75 @@ describe('lib/diagnose analyze', function () {
         r.bearing.BPFO.harmonics.should.be.aboveOrEqual(3);
         r.findings[0].should.containDeep({ fault: 'outer-race', confidence: 'high' });
         r.findings.map(f => f.fault).should.not.containEql('inner-race');
+    });
+
+    it('detects a ball defect that shows only at even multiples of BSF', function () {
+        const x = sig.add(sig.impacts(n, fs, { faultHz: 2 * orders.BSF * shaftHz, amp: 0.5 }), sig.noise(n, 0.02, 21));
+        const r = run(x, { rpm });
+        r.bearing.BSF.harmonics.should.equal(0);
+        const ball = r.findings.find(f => f.fault === 'ball');
+        ball.confidence.should.equal('high');
+        ball.evidence.should.match(/^BSF 2x, 4x, 6x/);
+        r.should.not.have.property('warnings');
+    });
+
+    it('does not report shaft harmonics as a ball defect when BSF coincides with 2X', function () {
+        const bearing = { balls: 8, ballDiameter: 0.2656, pitchDiameter: 1.122 }; // 6203, BSF 1.994X
+        const x = sig.add(sig.impacts(n, fs, { faultHz: shaftHz, amp: 0.5 }), sig.noise(n, 0.02, 22));
+        const r = run(x, { rpm, bearing });
+        r.bearing.BSF.harmonics.should.be.aboveOrEqual(2);
+        r.findings.map(f => f.fault).should.not.containEql('ball');
+        r.warnings.join().should.match(/BSF coincides with 2X/);
+    });
+
+    it('reports an outer-race defect near a shaft harmonic in a short record', function () {
+        // BPFO of a 6203 is 3.05X: 1.7 % from 3X, but within the search window of a 0.25 s record.
+        const short = fs / 4;
+        const x = sig.add(sig.impacts(short, fs, { faultHz: 3.05 * shaftHz, amp: 0.5 }), sig.noise(short, 0.02, 21));
+        const r = run(x, { rpm, bearing: { bpfo: 3.05, bpfi: 4.95 } });
+        r.findings.map(f => f.fault).should.containEql('outer-race');
+    });
+
+    it('does not report a race defect as a ball defect when 2x BSF falls on it', function () {
+        const bearing = { balls: 9, ballDiameter: 1, pitchDiameter: 5.5, contactAngle: 0 };
+        const x = sig.add(sig.impacts(n, fs, { faultHz: faultOrders(bearing).BPFI * shaftHz, amp: 0.5 }), sig.noise(n, 0.02, 4));
+        run(x, { rpm, bearing }).findings.map(f => f.fault).should.eql(['inner-race']);
+    });
+
+    describe('on a 10 s record', function () {
+        const long = 10 * fs;
+
+        it('ignores faint unrelated lines near the defect frequencies', function () {
+            // Each line is within 1 % of a BPFO multiple, but they are not multiples of one frequency.
+            const lines = [0.992, 1.009, 1.008, 0.993].map((k, i) => k * (i + 1) * orders.BPFO * shaftHz);
+            const modulated = Array.from({ length: long }, (_, i) => {
+                const t = i / fs;
+                const m = lines.reduce((s, f) => s + 0.008 * Math.sin(2 * Math.PI * f * t), 1);
+                return m * Math.sin(2 * Math.PI * 3000 * t);
+            });
+            const x = sig.add(modulated, sig.noise(long, 0.3, 5));
+            // The lines do stand out in one spectrum of the whole record.
+            indicator(envelopeSpectrum(x, fs, { band: [2000, 4000] }), orders.BPFO * shaftHz).harmonics.should.be.aboveOrEqual(2);
+            run(x, { rpm }).findings.should.eql([]);
+        });
+
+        it('still detects an outer-race defect', function () {
+            const x = sig.add(
+                sig.impacts(long, fs, { faultHz: orders.BPFO * shaftHz, amp: 0.1 }),
+                sig.noise(long, 0.1, 11)
+            );
+            run(x, { rpm }).findings[0].should.containDeep({ fault: 'outer-race', confidence: 'high' });
+        });
+
+        it('takes amplitudes and peaks from the whole record, so they do not depend on the averaging', function () {
+            const freq = orders.BPFO * shaftHz;
+            const x = sig.add(sig.impacts(long, fs, { faultHz: freq, amp: 0.1 }), sig.noise(long, 0.1, 11));
+            const r = run(x, { rpm });
+            const whole = envelopeSpectrum(x, fs, { band: [2000, 4000] });
+            r.bearing.BPFO.amp.should.equal(indicator(whole, freq).amp);
+            r.bearing.BPFO.ratio.should.be.below(indicator(whole, freq).ratio);
+            r.envelope.peaks[0].amplitude.should.equal(peaks(whole, 1)[0].amplitude);
+        });
     });
 
     it('detects an inner-race defect with 1X sidebands', function () {
@@ -173,6 +245,17 @@ describe('lib/diagnose analyze', function () {
             const x = sig.add(sig.tone(n, fs, shaftHz, um), sig.noise(n, 0.05, 6));
             run(x, { unit: 'um' }).findings.map(f => f.fault).should.containEql('unbalance');
         });
+    });
+
+    it('does not take a noise peak of a long record for the shaft speed', function () {
+        const rate = 2048, long = 20 * rate;
+        for (let seed = 1; seed <= 10; seed++) {
+            analyze(sig.noise(long, 0.02, seed), rate, { nominalRpm: rpm }).speed.source.should.equal('nominal');
+        }
+        const x = sig.add(sig.tone(long, rate, 24.7, 0.01), sig.noise(long, 0.02, 1));
+        const { speed } = analyze(x, rate, { nominalRpm: rpm });
+        speed.source.should.equal('estimated');
+        speed.hz.should.be.approximately(24.7, 0.05);
     });
 
     it('requires a speed', function () {

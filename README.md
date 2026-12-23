@@ -101,7 +101,7 @@ the defaults are starting points, not values from a standard. Set the baseline o
 Envelope spectrum: band-pass around a structural resonance (default 500–2000 Hz), demodulate with a
 Hilbert transform, then take the amplitude spectrum. Repetitive impacts, such as rolling elements
 passing a bearing defect, appear as peaks at their repetition rate. `msg.band = [low, high]`
-overrides the band.
+overrides the band; `msg.band = 'auto'` chooses the most impulsive band between 500 Hz and 10 kHz for each message.
 
 ### diagnose
 
@@ -113,10 +113,14 @@ Fault-cause indicators from a vibration waveform (acceleration, velocity or disp
 - **Bearing defects**: BPFO, BPFI, BSF and FTF from bearing geometry (balls, ball and pitch diameter,
   contact angle) or catalogue orders, each with its envelope amplitude, ratio to the surrounding
   background and number of consecutive harmonics. `msg.bearing` overrides the setting.
+  For records longer than about 45 shaft revolutions, the ratio and harmonics come from an average over blocks of 30, so a longer
+  record gives a steadier result. The amplitude comes from the whole record.
 - **Findings** (optional): `outer-race`, `inner-race`, `ball`, `cage` when 1x and 2x of a defect
   frequency stand out (high confidence with 3+ harmonics, or inner-race lines with 1X sidebands);
+  for `ball`, 2x and 4x also count, because a ball defect strikes both races in each turn;
   `unbalance` when 1X dominates and `misalignment` when 2X is strong.
-  A flat or zero-energy signal produces a `warnings` entry and no findings.
+  When a defect frequency coincides with a multiple of the shaft speed (BSF of a 6203 is 1.99X), that finding is withheld
+  with a warning. A flat or zero-energy signal produces a `warnings` entry and no findings.
   Input may be acceleration (g, m/s²), velocity (mm/s, in/s) or displacement (µm, mil); shaft levels are
   always reported in mm/s RMS. Velocity input adds a warning (envelope analysis is less sensitive to bearing
   impacts); displacement input adds a warning and produces no bearing findings.
@@ -138,6 +142,8 @@ Fault-cause indicators from a vibration waveform (acceleration, velocity or disp
 > from other 1X causes; the default thresholds (3x background, 2.8 mm/s) are starting points to tune
 > against known-good and known-faulty machines; the envelope band must contain a resonance excited by
 > the impacts. BSF uses the 1x ball spin convention; some catalogues list twice that value.
+> On public recordings, race faults are found more often than not and ball faults mostly missed: see the
+> [benchmark and its limits](https://github.com/HanJaemin-kr/node-red-contrib-vibration/blob/main/bench/README.md#limits-of-these-results).
 
 ### trend
 
