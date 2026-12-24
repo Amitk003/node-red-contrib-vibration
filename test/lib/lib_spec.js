@@ -69,6 +69,26 @@ describe('lib/fft', function () {
         fft.spectrum(sine({ amp: 1, freq: 27.5, fs, n: 1025 }), fs).resolution.should.equal(fs / 2048);
     });
 
+    it('ranks peaks by refined amplitude regardless of count', function () {
+        const fs = 1024, n = 1024;
+        const a = sine({ amp: 1, freq: 100.5, fs, n });
+        const b = sine({ amp: 0.9, freq: 200, fs, n });
+        const spec = fft.spectrum(a.map((v, i) => v + b[i]), fs);
+        // The 100.5 Hz bin amplitude is scalloped below 0.9, its refined
+        // amplitude is not, so it must lead at every count.
+        fft.peaks(spec, 1)[0].frequency.should.be.approximately(100.5, 0.1);
+        const two = fft.peaks(spec, 2);
+        two[0].frequency.should.be.approximately(100.5, 0.1);
+        two[1].frequency.should.be.approximately(200, 0.1);
+    });
+
+    it('applies minFrequency to the refined frequency', function () {
+        const fs = 1024, n = 1024;
+        const spec = fft.spectrum(sine({ amp: 1, freq: 100.5, fs, n }), fs);
+        const found = fft.peaks(spec, 5, { minFrequency: 101 });
+        found.forEach(p => { p.frequency.should.be.aboveOrEqual(101); });
+    });
+
     it('zero-pads non power-of-two input', function () {
         const spec = fft.spectrum(sine({ freq: 50, fs: 1000, n: 1000 }), 1000);
         spec.nfft.should.equal(1024);
