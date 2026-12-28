@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 - Grafana dashboard: two panels with the moving average and the slope of the velocity RMS from the `trend` node. The Docker demo and
   the **influxdb-grafana** example write them to the measurement `trend`; for your own flow, see `grafana/README.md`.
 
+- `vibration-diagnose`: a sensor with several axes can send `{ x: [...], y: [...], z: [...] }`. The output is `{ axes, findings }`, with the
+  result of each axis and the findings of all, each with its `axis`. The flat format puts the axis before the field, such as
+  `x_BPFO_ratio`. `diagnose.analyzeAxes` does the same in code.
+
 ### Fixed
 
 - `vibration-diagnose`: a shaft speed estimated from a record under about 45 revolutions now adds a warning. Such a record is
