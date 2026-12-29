@@ -60,6 +60,16 @@ describe('lib/indicators', function () {
         }
     });
 
+    it('does not refine a flank bin when a tone sits beside the 1X range', function () {
+        const fs = 1024, n = 1024, shaft = 1500 / 60;
+        // The strongest bin in the search range is on the side of these
+        // peaks, not a local maximum, so the level stays at the bin value.
+        const above = sig.tone(n, fs, 28.5, sig.accelForVelocity(5, 28.5));
+        shaftIndicators(fft.spectrum(above, fs), shaft, 'g').x1.should.be.approximately(0.97, 0.05);
+        const below = sig.tone(n, fs, 21.5, sig.accelForVelocity(5, 21.5));
+        shaftIndicators(fft.spectrum(below, fs), shaft, 'g').x1.should.be.approximately(0.73, 0.05);
+    });
+
     describe('input units', function () {
         const fs = 4096, n = 4096, f = 25, w = 2 * Math.PI * f;
         const G = 9.80665;
