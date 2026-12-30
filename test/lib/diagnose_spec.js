@@ -3,8 +3,8 @@
 require('should');
 const { faultOrders } = require('../../lib/bearing');
 const { analyze, analyzeAxes } = require('../../lib/diagnose');
-const { envelopeSpectrum } = require('../../lib/envelope');
-const { peaks } = require('../../lib/fft');
+const { envelope, envelopeSpectrum } = require('../../lib/envelope');
+const { peaks, spectrum } = require('../../lib/fft');
 const { indicator } = require('../../lib/indicators');
 const sig = require('../signals');
 
@@ -19,8 +19,8 @@ describe('lib/diagnose analyze', function () {
     const rpm = 1500, shaftHz = 25;
     const orders = faultOrders(BEARING_6205);
 
-    function run(x, extra) {
-        return analyze(x, fs, Object.assign({ unit: 'g', nominalRpm: rpm, bearing: BEARING_6205, band: [2000, 4000] }, extra));
+    function run(x, extra, rate = fs) {
+        return analyze(x, rate, Object.assign({ unit: 'g', nominalRpm: rpm, bearing: BEARING_6205, band: [2000, 4000] }, extra));
     }
 
     it('detects an outer-race defect', function () {
@@ -68,6 +68,46 @@ describe('lib/diagnose analyze', function () {
         const bearing = { balls: 9, ballDiameter: 1, pitchDiameter: 5.5, contactAngle: 0 };
         const x = sig.add(sig.impacts(n, fs, { faultHz: faultOrders(bearing).BPFI * shaftHz, amp: 0.5 }), sig.noise(n, 0.02, 4));
         run(x, { rpm, bearing }).findings.map(f => f.fault).should.eql(['inner-race']);
+    });
+
+    it('takes records of 30 to 45 revolutions from one spectrum by default, and from two blocks with averageShort', function () {
+        for (const samples of [30, 36, 42, 44.9].flatMap(r => [0, 1, 2].map(more => 3 * Math.ceil(r / shaftHz * fs / 3) + more))) {
+            const x = sig.add(sig.impacts(samples, fs, { faultHz: orders.BPFO * shaftHz, amp: 0.5 }), sig.noise(samples, 0.1, 4));
+            const env = envelope(x, fs, { band: [2000, 4000] }).envelope;
+            const one = spectrum(env, fs, { window: 'hann' });
+            const third = Math.floor(samples / 3);
+            const first = spectrum(env.slice(0, 2 * third), fs, { window: 'hann' });
+            const second = spectrum(env.slice(third, 3 * third), fs, { window: 'hann' });
+            const two = { ...first, amplitudes: first.amplitudes.map((a, i) => Math.sqrt((a ** 2 + second.amplitudes[i] ** 2) / 2)) };
+            const shown = r => Object.values(r.bearing).map(({ ratio, harmonics }) => ({ ratio, harmonics }));
+            const expected = spec => ['BPFO', 'BPFI', 'BSF', 'FTF'].map(name => {
+                const { ratio, harmonics } = indicator(spec, orders[name] * shaftHz);
+                return { ratio, harmonics };
+            });
+            shown(run(x, { rpm })).should.eql(expected(one));
+            shown(run(x, { rpm, averageShort: false })).should.eql(expected(one));
+            shown(run(x, { rpm, averageShort: true })).should.eql(expected(two));
+        }
+    });
+
+    it('with averageShort, rarely takes weak cage lines of a record of 30 to 45 revolutions for a defect', function () {
+        const rate = 8192;
+        const cageFindings = depth => {
+            let found = 0;
+            for (const revolutions of [36, 42, 44]) {
+                const samples = Math.round(revolutions / shaftHz * rate);
+                for (let seed = 1; seed <= 10; seed++) {
+                    const x = sig.noise(samples, 1, seed).map((v, i) => {
+                        const angle = 2 * Math.PI * orders.FTF * shaftHz * i / rate;
+                        return v * (1 + depth * Math.cos(angle) + 0.7 * depth * Math.cos(2 * angle));
+                    });
+                    found += run(x, { rpm, band: [1000, 3000], averageShort: true }, rate).findings.filter(f => f.fault === 'cage').length;
+                }
+            }
+            return found;
+        };
+        cageFindings(0.05).should.be.belowOrEqual(2);
+        cageFindings(0.3).should.equal(30);
     });
 
     describe('on a 10 s record', function () {
