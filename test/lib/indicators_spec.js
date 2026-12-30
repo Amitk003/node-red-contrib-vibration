@@ -70,6 +70,14 @@ describe('lib/indicators', function () {
         shaftIndicators(fft.spectrum(below, fs), shaft, 'g').x1.should.be.approximately(0.73, 0.05);
     });
 
+    it('keeps the bin level for a shaft tone next to DC', function () {
+        const fs = 1024, n = 1024, f = 1.1, w = 2 * Math.PI * f;
+        // Displacement tone calibrated to 5 mm/s RMS at 1.1 Hz.
+        const x = sig.tone(n, fs, f, 7071.0679 / w);
+        const s = shaftIndicators(fft.spectrum(x, fs), f, 'um');
+        s.x1.should.be.approximately(5.0606, 0.05);
+    });
+
     describe('input units', function () {
         const fs = 4096, n = 4096, f = 25, w = 2 * Math.PI * f;
         const G = 9.80665;

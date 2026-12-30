@@ -82,11 +82,32 @@ describe('lib/fft', function () {
         two[1].frequency.should.be.approximately(200, 0.1);
     });
 
-    it('applies minFrequency to the refined frequency', function () {
+    it('applies minFrequency to the refined frequency and keeps peaks above it', function () {
         const fs = 1024, n = 1024;
-        const spec = fft.spectrum(sine({ amp: 1, freq: 100.5, fs, n }), fs);
+        const a = sine({ amp: 1, freq: 100.5, fs, n });
+        const b = sine({ amp: 0.9, freq: 200, fs, n });
+        const spec = fft.spectrum(a.map((v, i) => v + b[i]), fs);
         const found = fft.peaks(spec, 5, { minFrequency: 101 });
-        found.forEach(p => { p.frequency.should.be.aboveOrEqual(101); });
+        found.some(p => Math.abs(p.frequency - 200) < 0.1).should.be.true();
+        found.some(p => Math.abs(p.frequency - 100.5) < 0.1).should.be.false();
+    });
+
+    it('keeps resolved rectangular-window tones at their bins', function () {
+        const fs = 1024, n = 1024;
+        const x = sine({ amp: 0.1, freq: 99, fs, n })
+            .map((v, i) => v + sine({ amp: 1, freq: 100, fs, n })[i] + sine({ amp: 0.9, freq: 101, fs, n })[i]);
+        const spec = fft.spectrum(x, fs, { window: 'rectangular' });
+        const top = fft.peaks(spec, 1)[0];
+        top.frequency.should.be.approximately(100, 1e-6);
+        top.amplitude.should.be.approximately(1, 1e-6);
+    });
+
+    it('does not refine a peak next to Nyquist', function () {
+        const fs = 1024, n = 1024;
+        const spec = fft.spectrum(sine({ amp: 1, freq: 511.5, fs, n }), fs);
+        const top = fft.peaks(spec, 1)[0];
+        top.frequency.should.equal(511);
+        top.amplitude.should.be.approximately(spec.amplitudes[511], 1e-9);
     });
 
     it('zero-pads non power-of-two input', function () {
