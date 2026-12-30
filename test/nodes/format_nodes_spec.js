@@ -8,6 +8,7 @@ const envelopeNode = require('../../nodes/vibration-envelope.js');
 const diagnoseNode = require('../../nodes/vibration-diagnose.js');
 const trendNode = require('../../nodes/vibration-trend.js');
 const sig = require('../signals');
+const { version } = require('../../package.json');
 
 helper.init(require.resolve('node-red'));
 
@@ -138,6 +139,92 @@ describe('output formats', function () {
         const msg = await run(trendNode, 'vibration-trend', {}, { payload: 2.5, topic: 'pump-1' });
         msg.payload.should.eql({ value: 2.5, ewma: 2.5, slopePerHour: null, count: 1 });
         msg.should.not.have.property('tags');
+    });
+
+    it('features: a document with the unit and rate that are known', async function () {
+        const time = Date.UTC(2026, 0, 2);
+        let msg = await run(featuresNode, 'vibration-features', { format: 'document' }, { payload: wave(), topic: 'pump-1', timestamp: time });
+        msg.payload.ts.should.eql(new Date(time));
+        msg.payload.topic.should.equal('pump-1');
+        msg.payload.meta.should.eql({ topic: 'pump-1', node: 'vibration-features', version });
+        msg.payload.features.rms.should.be.approximately(Math.SQRT1_2, 1e-6);
+        msg.should.not.have.property('tags');
+        await helper.unload();
+        msg = await run(featuresNode, 'vibration-features', { format: 'document' }, { payload: wave(), sampleRate: FS, unit: 'mm/s' });
+        msg.payload.meta.should.eql({ node: 'vibration-features', sampleRate: FS, unit: 'mm/s', version });
+        await helper.unload();
+        const velocity = { format: 'document', velocity: true, accelUnit: 'm/s2', sampleRate: FS };
+        msg = await run(featuresNode, 'vibration-features', velocity, { payload: wave(), unit: 'mm/s' });
+        msg.payload.meta.should.eql({ node: 'vibration-features', sampleRate: FS, unit: 'm/s2', version });
+        msg.payload.features.should.have.property('velocityRms');
+    });
+
+    for (const [name, node, extra] of [['fft', fftNode, {}], ['envelope', envelopeNode, { bandLow: 2500, bandHigh: 3500 }]]) {
+        it(name + ': a document, with a spectrum of at most maxBins bins', async function () {
+            const am = Array.from({ length: N }, (_, i) => (1 + 0.5 * Math.sin(2 * Math.PI * 88 * i / FS)) * Math.sin(2 * Math.PI * 3000 * i / FS));
+            const load = config => run(node, 'vibration-' + name, Object.assign({ format: 'document', sampleRate: FS }, extra, config), { payload: am, topic: 'm', unit: 'g' });
+            let doc = (await load({})).payload;
+            doc.meta.should.eql({ topic: 'm', node: 'vibration-' + name, sampleRate: FS, unit: 'g', version });
+            doc[name].peaks[0].frequency.should.be.approximately(name === 'fft' ? 3000 : 88, 1);
+            doc[name].should.not.have.property('spectrum');
+            await helper.unload();
+            doc = (await load({ includeSpectrum: true })).payload;
+            doc[name].spectrum.length.should.equal(500);
+            doc[name].should.not.have.properties(['frequencies']);
+            await helper.unload();
+            doc = (await load({ includeSpectrum: true, maxBins: '50', maxFrequency: 4000, decimals: 1 })).payload;
+            doc[name].spectrum.length.should.equal(50);
+            const top = doc[name].spectrum.reduce((a, b) => (b.amplitude > a.amplitude ? b : a));
+            top.frequency.should.be.approximately(name === 'fft' ? 3000 : 88, 1);
+            top.amplitude.should.equal(Math.round(top.amplitude * 10) / 10);
+        });
+    }
+
+    it('diagnose: a document, and a bad timestamp does not use up a change', async function () {
+        const cfg = { format: 'document', sampleRate: FS, nominalRpm: 1500, accelUnit: 'g', bearingMode: 'orders', bpfo: 3.58, onlyOnChange: true };
+        const payload = sig.tone(N, FS, 25, sig.accelForVelocity(5, 25));
+        await helper.load(diagnoseNode, flow('vibration-diagnose', cfg));
+        const n1 = helper.getNode('n1');
+        const p = nextMessage(helper.getNode('out'));
+        n1.receive({ payload, topic: 'fan', timestamp: 'yesterday' });
+        n1.receive({ payload, topic: 'fan', timestamp: 0 });
+        const doc = (await p).payload;
+        doc.ts.should.eql(new Date(0));
+        doc.meta.should.eql({ topic: 'fan', node: 'vibration-diagnose', sampleRate: FS, unit: 'g', version });
+        doc.diagnose.bearing.BPFO.should.have.property('ratio');
+        doc.diagnose.findings[0].fault.should.equal('unbalance');
+        doc.diagnose.changed.should.be.true();
+    });
+
+    for (const [name, node] of [['features', featuresNode], ['fft', fftNode], ['envelope', envelopeNode], ['diagnose', diagnoseNode]]) {
+        it(name + ': the time of a document without a timestamp is the arrival, not the end of the calculation', async function () {
+            const realNow = Date.now;
+            let clock = Date.UTC(2026, 0, 2);
+            const arrival = new Date(clock);
+            // The clock moves on while the node works: reading the rate takes a minute.
+            const sampleRate = { valueOf() { clock += 60000; return FS; } };
+            const config = { format: 'document', velocity: true, nominalRpm: 1500, bandLow: 2500, bandHigh: 3500 };
+            Date.now = () => clock;
+            try {
+                const msg = await run(node, 'vibration-' + name, config, { payload: sig.tone(N, FS, 25, 1), sampleRate });
+                msg.payload.ts.should.eql(arrival);
+                clock.should.be.above(arrival.getTime());
+            } finally { Date.now = realNow; }
+        });
+    }
+
+    it('features: a sample rate that is no number is ignored without velocity', async function () {
+        for (const format of ['object', 'flat', 'document']) {
+            const output = new Promise((resolve, reject) => {
+                run(featuresNode, 'vibration-features', { format }, { payload: wave(), sampleRate: { toString: null, valueOf: null } }).then(resolve);
+                setTimeout(() => reject(new Error(format + ': no output')), 1000);
+            });
+            const msg = await output;
+            const result = format === 'document' ? msg.payload.features : msg.payload;
+            result.rms.should.be.approximately(Math.SQRT1_2, 1e-6);
+            if (format === 'document') { msg.payload.meta.should.not.have.property('sampleRate'); }
+            await helper.unload();
+        }
     });
 
     it('unknown format values fall back to the object output', async function () {
