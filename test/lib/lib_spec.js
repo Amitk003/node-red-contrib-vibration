@@ -102,18 +102,17 @@ describe('lib/fft', function () {
         top.amplitude.should.be.approximately(1, 1e-6);
     });
 
-    it('keeps equal-amplitude ties in the same order at every count', function () {
-        const fs = 1024, n = 1024;
-        const x = sine({ amp: 1, freq: 8, fs, n })
-            .map((v, i) => v + sine({ amp: 1, freq: 4, fs, n })[i] + sine({ amp: 1, freq: 6, fs, n })[i]);
-        const spec = fft.spectrum(x, fs, { window: 'rectangular' });
-        const two = fft.peaks(spec, 2).map(p => p.frequency);
-        const three = fft.peaks(spec, 3).map(p => p.frequency);
-        const four = fft.peaks(spec, 4).map(p => p.frequency);
-        two.should.eql(three.slice(0, 2));
-        three.should.eql(four.slice(0, 3));
-        // Lower frequency first on ties.
-        three.indexOf(4).should.be.above(three.indexOf(6));
+    it('keeps the lower frequency first when peak amplitudes tie at the cutoff', function () {
+        // Use exact bin amplitudes so FFT rounding cannot break the tie at 4 and 6 Hz.
+        const spec = {
+            frequencies: Array.from({ length: 17 }, (_, i) => i),
+            amplitudes: [0, 0, 4, 0, 3, 0, 3, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+            resolution: 1, nfft: 32, window: 'rectangular'
+        };
+        const expected = [8, 2, 4, 6];
+        for (const count of [1, 2, 3, 4]) {
+            fft.peaks(spec, count).map(p => p.frequency).should.eql(expected.slice(0, count));
+        }
     });
 
     it('does not refine a peak next to Nyquist', function () {
