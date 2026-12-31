@@ -112,7 +112,8 @@ msg.bands = [
   BSF、FTF を計算し、それぞれのエンベロープ振幅、周囲のバックグラウンドに対する比、連続する高調波の数を
   出力します。`msg.bearing` で設定を上書きできます。
   約 45 回転より長い記録では、比と高調波の数を 30 回転ごとに区切った平均から求めるため、記録が長いほど結果が安定します。
-  振幅は記録全体から求めます。
+  振幅は記録全体から求めます。**Average records of 30 to 45 revolutions**(既定はオフ)を有効にすると、30～45 回転の記録も平均します。
+  正常な軸受の誤検出は減りますが、弱い内輪・外輪欠陥の一部を見逃します。
 - **判定**(任意): 欠陥周波数の 1x と 2x がともに際立つと `outer-race`、`inner-race`、`ball`、`cage`
   (高調波が 3 本以上、または内輪欠陥に 1X の側帯波が見えれば high)、1X が支配的なら `unbalance`、
   2X が大きければ `misalignment`。
@@ -180,10 +181,20 @@ vibrationMaxSamples: 2097152,
 
 - **Flat numbers**: `msg.payload` を数値だけのフラットなオブジェクトとして書き出します。例えば `rms`、`peak1_freq`、`peak1_amp`、`x1`、`BPFO_ratio`、そして `diagnose` では `level_outer_race` のような `level_<fault>`(0: なし、1: medium、2: high)と `worstLevel` です。`msg.tags` には `msg.topic`(文字列、数値、真偽値)から `topic` が入り、フローで先に設定されたタグは保持されます。[node-red-contrib-influxdb](https://flows.nodered.org/node/node-red-contrib-influxdb) で使う場合は、change ノードで結合し(`msg.payload` = JSONata `[payload, tags]`)、influxdb out ノードに接続してください。
 - **Series**(`fft` と `envelope`): `[{ x: frequency, y: amplitude }]` を書き出します。「Up to」周波数で制限され、Dashboard 2 のチャート用です。
+- **Document**(`features`、`fft`、`envelope`、`diagnose`): MongoDB 用のドキュメント 1 件 `{ ts, topic, meta, <ノード>: 結果 }` を書き出します。フィールドのパスは `diagnose.bearing.BPFO.ratio` のようになります。`ts` は `msg.timestamp`(ミリ秒、Date または日付文字列)から作る Date で、なければ到着時刻です。`meta` には `topic`、`node`、`sampleRate`、`unit`、パッケージの `version` が入り、`fft` と `envelope` の単位は `msg.unit` から取ります。「Include full spectrum」を有効にすると、`fft` と `envelope` は `spectrum: [{ frequency, amplitude }]` を最大 500 ビン(変更可能)で追加します。ビンがそれより多い場合は、隣り合うビンのグループごとに最大のビンを残すので、高いピークは正確な周波数のまま残ります。
 
 動作するフローは、サンプルの **store-and-chart** を読み込んでください。
 
 InfluxDB 2 と Grafana については [grafana/](grafana/README.md) を参照してください。サンプルフロー(**influxdb-grafana**)と、速度 RMS とその傾向、軸受指標、欠陥レベルを表示する読み込み可能なダッシュボードがあります。
+
+MongoDB では、時系列コレクションと機械ごとの検索用インデックスを `mongosh` で一度だけ作成してください。
+
+```js
+db.createCollection('vibration', { timeseries: { timeField: 'ts', metaField: 'meta', granularity: 'seconds' } })
+db.vibration.createIndex({ 'meta.topic': 1, 'meta.node': 1, ts: -1 })
+```
+
+次に、操作を `insertOne` にした mongodb4 ノード([node-red-contrib-mongodb4](https://flows.nodered.org/node/node-red-contrib-mongodb4))に接続します。サンプルの **mongodb** を読み込んで始められます。MongoDB は時系列のドキュメントを `meta` ごとにまとめるため、`topic` は `meta` にも入ります。
 
 ## 例
 
@@ -194,6 +205,7 @@ InfluxDB 2 と Grafana については [grafana/](grafana/README.md) を参照�
   diagnose と envelope を通すフローです。
 - **influxdb-grafana**: ポンプを模擬し、特徴量、傾向、診断結果を InfluxDB に書き込んで、`grafana/` の Grafana ダッシュボードに表示するフローです。
 - **store-and-chart**: features を flat 出力(InfluxDB 用)、fft を series 出力(チャート用)で実行するフローです。
+- **mongodb**: features、fft、diagnose を document 出力で実行し、MongoDB ノードの `insertOne` に渡すドキュメントを作るフローです。
 - **trend**: ゆっくり上昇する値を 2 つのトピックで trend ノードに送り、debug ノードでトピックごとの value、ewma、slopePerHour、count を表示するフローです。
 
 ## コードから直接使う

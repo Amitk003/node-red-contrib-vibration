@@ -18,10 +18,18 @@ All notable changes to this project are documented here. The format follows
 - `vibration-diagnose`: a sensor with several axes can send `{ x: [...], y: [...], z: [...] }`. The output is `{ axes, findings }`, with the
   result of each axis and the findings of all, each with its `axis`. The flat format puts the axis before the field, such as
   `x_BPFO_ratio`. `diagnose.analyzeAxes` does the same in code.
+- `vibration-diagnose`: the option **Average records of 30 to 45 revolutions** (`averageShort` in `diagnose.analyze`, off by default) takes
+  the envelope spectrum of such a record from two overlapping blocks of 20 to 30 revolutions. On the UPM recordings with 5 s segments,
+  0 of 3 healthy recordings then get a `cage` finding instead of 2. On CWRU it misses weak faults: with 1.45 s segments, 5 of 12
+  fan-end inner-race faults are found instead of 9. `ratio` is lower with it, so set a baseline or limit for `ratio` again.
 
 - Optional `window` for `fft.bandRms`, `fft.velocityRmsFromAcceleration` and `velocity.velocityRms`. For steady vibration,
   `'hann'` can improve velocity RMS estimates when the record covers about 10 or more cycles of the lowest frequency
   of interest and the tones are well inside the band. The default stays `'rectangular'`.
+
+- `vibration-features`, `vibration-fft`, `vibration-envelope` and `vibration-diagnose`: **Document (MongoDB)** format, one document
+  `{ ts, topic, meta, <node>: result }` per result for `insertOne`, also into a time series collection. fft and envelope can add
+  the spectrum with a limited number of bins. Example flow `mongodb`; the README has the collection and index setup.
 
 ### Fixed
 

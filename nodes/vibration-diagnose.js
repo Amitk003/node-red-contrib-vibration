@@ -3,7 +3,7 @@
 const { analyze, analyzeAxes } = require('../lib/diagnose');
 const { faultOrders } = require('../lib/bearing');
 const { DEFAULT_BAND } = require('../lib/envelope');
-const { flatDiagnosis, setTags, resolveFormat } = require('../lib/format');
+const { flatDiagnosis, setTags, documentTime, toDocument, resolveFormat } = require('../lib/format');
 const { resolveMaxSamples, toSamples, toAxes, resolveSampleRate, num, round, roundDeep, rememberTopic } = require('../lib/input');
 
 /** Bearing object from node settings, or null when mode is 'none'. */
@@ -42,7 +42,7 @@ module.exports = function (RED) {
         const maxLength = resolveMaxSamples(RED.settings && RED.settings.vibrationMaxSamples);
         const property = config.property || 'payload';
         const output = config.output || 'payload';
-        const format = resolveFormat(config.format, ['object', 'flat']);
+        const format = resolveFormat(config.format, ['object', 'flat', 'document']);
         const decimals = num(config.decimals, null);
         const onlyOnChange = config.onlyOnChange === true;
         const lastFindings = new Map();
@@ -54,7 +54,8 @@ module.exports = function (RED) {
             band: [num(config.bandLow, DEFAULT_BAND[0]), num(config.bandHigh, DEFAULT_BAND[1])],
             findings: config.findings !== false,
             threshold: num(config.threshold, 3),
-            shaftMin: num(config.shaftMin, 2.8)
+            shaftMin: num(config.shaftMin, 2.8),
+            averageShort: config.averageShort === true
         };
 
         let configError = null;
@@ -67,6 +68,8 @@ module.exports = function (RED) {
         node.on('input', function (msg, send, done) {
             if (configError) { done(configError); return; }
             try {
+                // First: without msg.timestamp this is the arrival time, and a bad time must not use up a change.
+                const ts = format === 'document' ? documentTime(msg) : null;
                 const input = RED.util.getMessageProperty(msg, property);
                 const axes = toAxes(input, { maxLength });
                 const samples = axes || toSamples(input, { maxLength });
@@ -88,6 +91,9 @@ module.exports = function (RED) {
                 if (format === 'flat') {
                     RED.util.setMessageProperty(msg, output, flatDiagnosis(result), true);
                     setTags(msg);
+                } else if (format === 'document') {
+                    const source = { ts, topic: msg.topic, sampleRate: sr, unit: opts.unit };
+                    RED.util.setMessageProperty(msg, output, toDocument('diagnose', result, source), true);
                 } else {
                     RED.util.setMessageProperty(msg, output, result, true);
                 }
