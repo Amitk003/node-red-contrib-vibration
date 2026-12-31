@@ -102,6 +102,20 @@ describe('lib/fft', function () {
         top.amplitude.should.be.approximately(1, 1e-6);
     });
 
+    it('keeps equal-amplitude ties in the same order at every count', function () {
+        const fs = 1024, n = 1024;
+        const x = sine({ amp: 1, freq: 8, fs, n })
+            .map((v, i) => v + sine({ amp: 1, freq: 4, fs, n })[i] + sine({ amp: 1, freq: 6, fs, n })[i]);
+        const spec = fft.spectrum(x, fs, { window: 'rectangular' });
+        const two = fft.peaks(spec, 2).map(p => p.frequency);
+        const three = fft.peaks(spec, 3).map(p => p.frequency);
+        const four = fft.peaks(spec, 4).map(p => p.frequency);
+        two.should.eql(three.slice(0, 2));
+        three.should.eql(four.slice(0, 3));
+        // Lower frequency first on ties.
+        three.indexOf(4).should.be.above(three.indexOf(6));
+    });
+
     it('does not refine a peak next to Nyquist', function () {
         const fs = 1024, n = 1024;
         const spec = fft.spectrum(sine({ amp: 1, freq: 511.5, fs, n }), fs);

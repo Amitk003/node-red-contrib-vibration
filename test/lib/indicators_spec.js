@@ -70,6 +70,18 @@ describe('lib/indicators', function () {
         shaftIndicators(fft.spectrum(below, fs), shaft, 'g').x1.should.be.approximately(0.73, 0.05);
     });
 
+    it('keeps the target frequency when refinement is skipped', function () {
+        const fs = 1024, n = 1024;
+        // Rectangular window: refinement is skipped, so the level converts
+        // at the 25 Hz shaft target, as on main.
+        const tone26 = sig.tone(n, fs, 26, sig.accelForVelocity(5, 26));
+        shaftIndicators(fft.spectrum(tone26, fs, { window: 'rectangular' }), 25, 'g').x1
+            .should.be.approximately(5.2, 0.01);
+        const tone104 = sig.tone(n, fs, 10.4, 1);
+        shaftIndicators(fft.spectrum(tone104, fs, { window: 'rectangular' }), 12, 'g').x1
+            .should.be.approximately(70.6619, 0.01);
+    });
+
     it('keeps the bin level for a shaft tone next to DC', function () {
         const fs = 1024, n = 1024, f = 1.1, w = 2 * Math.PI * f;
         // Displacement tone calibrated to 5 mm/s RMS at 1.1 Hz.
